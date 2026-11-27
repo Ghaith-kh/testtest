@@ -1,0 +1,17 @@
+<objectif>
+Remplacer `jf mvn -B verify` par `mvn -B verify` dans la garde du POM parent :
+jf 2.76.1 panique en téléchargeant le build-info-extractor (réseau fermé).
+</objectif>
+<regles>Plan puis diff, tests verts, bibliothèque standard, aucun secret en clair
+(ni dans les logs, ni dans un fichier commité).</regles>
+<contraintes>
+1. Générer à l'exécution un settings.xml temporaire (hors dépôt) : mirror * vers
+   JF_URL/artifactory/api/maven/JF_MAVEN_VIRTUAL_REPO, server avec JF_USER /
+   JF_ACCESS_TOKEN lus depuis l'environnement ; supprimé en fin de run.
+2. Utiliser -s <settings> et un dépôt local dédié si l'existant en a un.
+3. Garder le log code/durée/40 dernières lignes en cas d'échec.
+4. Ne pas toucher aux appels jf audit.
+5. Test : la commande construite n'utilise plus `jf mvn` et le settings.xml
+   ne contient aucun secret en dur.
+</contraintes>
+<format>Diff minimal, commit atomique sur feature/verification-loop.</format>
