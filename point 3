@@ -1,0 +1,56 @@
+Si le point 2 est implémenté et tes tests sont verts, fais 3 vérifications rapides avant de continuer :
+
+compare_audits est testé sur les 4 fixtures ;
+le dossier .m2-verify et les clones sont supprimés après un run, y compris quand le run échoue ;
+xray_security_update n'appelle toujours pas ce code.
+
+Ensuite vient le point 3 : publier le résultat dans la MR. C'est là que la vérification devient enfin visible dans GitLab.
+
+<objectif>
+Publier dans la MR de correction (deps/daily-security-update) le résultat de la
+vérification : un commit status GitLab sur le SHA de tête et une note de synthèse
+unique, mise à jour à chaque run, combinant VerificationReport (build) et
+AuditComparison (re-audit Xray).
+</objectif>
+
+<regles>
+- Analyse d'abord le client GitLab existant (création/MAJ de MR, auth, gestion
+  d'erreurs) et RÉUTILISE-le : pas de nouveau client HTTP.
+- Python 3, bibliothèque standard uniquement.
+- Plan puis diff avant application. Tous les tests existants restent verts.
+- Token uniquement via la variable CI existante ; jamais de token, d'URL complète
+  avec credentials ou de contenu de log brut non tronqué dans la note.
+- Rien n'est branché dans le job xray_security_update dans ce commit.
+</regles>
+
+<contraintes>
+1. Commit status : POST /projects/:id/statuses/:sha avec name "cve-verification",
+   state pending → success/failed, description courte (ex. "3/3 builds OK, 0 CVE
+   restante"), target_url = URL du job CI courant si disponible (CI_JOB_URL).
+2. Note de synthèse :
+   - une seule note par MR, repérée par un marqueur HTML caché
+     <!-- secupdate:verification -->, créée si absente, sinon mise à jour (PUT) ;
+   - contenu Markdown : statut global, tableau par microservice (build, CVE
+     corrigées, restantes, nouvelles), extrait de log tronqué en bloc repliable
+     <details> pour chaque KO, date du run et SHA vérifié ;
+   - pas de données personnelles ni de chemins internes de runner.
+3. Fonction pure render_summary(report, comparisons) -> str, testable sans réseau.
+4. Statut global : success seulement si tous les builds OK ET re-audit OK ; sinon
+   failed. Builder mock signalé clairement dans la note ("build simulé").
+5. Appels API idempotents et tolérants : erreur de publication = log + code
+   retour non bloquant (la vérification elle-même ne doit pas échouer pour ça).
+6. Config par parent, rétrocompatible : verification.report = { enabled: false,
+   status_name: "cve-verification", log_excerpt_lines: 40 }.
+</contraintes>
+
+<format>
+- Nouveaux fichiers dans verification/ (ex. report.py) selon les conventions.
+- Tests unittest : render_summary (tout OK, KO build, CVE restante, nouvelle CVE
+  critique, mock signalé), création vs mise à jour de la note via le marqueur,
+  états du commit status, erreur API non bloquante, config absente = désactivé.
+  Client GitLab mocké, aucun appel réseau.
+- Commande de la suite complète et résultat attendu.
+- Branche feature/verification-loop, commit atomique séparé.
+</format>
+
+Garde-fous : diff relu avant application, tests verts, bibliothèque standard uniquement, aucun secret, et un extrait de log toujours tronqué. Après ce commit, le point 4 consistera à brancher les trois briques dans le job derrière enabled: false, puis à l'activer sur fraudempa pour voir la première note réelle.
