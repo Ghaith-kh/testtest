@@ -1,0 +1,54 @@
+<objectif>
+Ajouter dans scripts/secupdate/verification un "re-audit" Xray : pour un parent et
+sa branche de correction (deps/daily-security-update), relancer jf audit sur chaque
+microservice enfant en résolvant le POM parent de la branche, puis comparer avec
+l'audit initial pour produire, par microservice : CVE corrigées, CVE restantes,
+nouvelles CVE. Ce contrôle est réel (pas de mock) et indépendant du build.
+</objectif>
+
+<regles>
+- Analyse d'abord comment le code existant lance déjà `jf audit --mvn` sur les
+  enfants (clone, options, parsing de la sortie, gestion des credentials) et
+  RÉUTILISE ces fonctions : pas de deuxième implémentation.
+- Python 3, bibliothèque standard uniquement.
+- Plan puis diff avant application. Les tests existants restent verts.
+- Aucun secret en dur ni dans les logs : credentials uniquement via les variables
+  CI existantes (JF_URL, JF_USER, JF_ACCESS_TOKEN, JF_MAVEN_VIRTUAL_REPO).
+- Rien n'est branché dans le job CI xray_security_update dans ce commit.
+</regles>
+
+<contraintes>
+1. Résolution du parent de la branche (proposer l'option la plus simple compatible
+   avec l'existant, l'expliquer dans le plan) :
+   - cloner le parent sur la branche de correction, l'installer avec une version
+     dédiée "<version>-verify-SNAPSHOT" (versions:set + install -N) dans un dépôt
+     Maven local ISOLÉ (ex. .m2-verify dans le répertoire de build, pas ~/.m2) ;
+   - dans chaque enfant cloné, pointer le parent vers cette version
+     (versions:update-parent ou équivalent) sans commit ni push sur l'enfant.
+   - Si jf audit ne peut pas utiliser le dépôt local isolé, le signaler dans le plan
+     et proposer l'alternative.
+2. Exécution : jf audit en sortie JSON (simple-json) par enfant, timeout configurable,
+   un échec d'audit sur un enfant = statut AUDIT_ERROR pour cet enfant, sans arrêter
+   les autres.
+3. Modèle (dataclasses) : AuditFinding (cve_id, component, severity, fixed_versions),
+   AuditComparison par microservice (fixed, remaining, introduced, status),
+   et un statut global : OK si aucune CVE ciblée ne reste et aucune nouvelle
+   CVE critique/haute, sinon KO.
+4. Comparaison découplée de l'exécution : une fonction pure
+   compare_audits(before, after) testable sans jf ni réseau.
+5. Exécuteur de commandes injectable (pour les tests) ; nettoyage des clones et du
+   dépôt local isolé en fin de run, même en cas d'erreur.
+6. Config par parent, rétrocompatible : verification.audit = { enabled: false,
+   timeout_seconds: 600, fail_on_new_severity: ["Critical","High"] }.
+</contraintes>
+
+<format>
+- Nouveaux fichiers dans verification/ (ex. audit_model.py, reaudit.py) selon les
+  conventions existantes.
+- Fixtures JSON simple-json fictives dans scripts/tests/fixtures/xray/
+  (before.json, after_fixed.json, after_remaining.json, after_new_critical.json).
+- Tests unittest : compare_audits sur chaque fixture, AUDIT_ERROR, timeout,
+  nettoyage appelé même en erreur, config absente = désactivé.
+- Commande de la suite complète et résultat attendu.
+- Branche feature/verification-loop, un commit atomique séparé du précédent.
+</format>
