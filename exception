@@ -1,0 +1,16 @@
+<objectif>
+Corriger la garde `jf mvn -B verify` du POM parent dans secupdate : elle échoue
+instantanément (0 s) dans le job réel et annule tous les correctifs.
+</objectif>
+<regles>
+Plan puis diff avant application, tests verts, bibliothèque standard, aucun secret
+dans les logs (garder le masquage existant).
+</regles>
+<contraintes>
+1. En cas d'échec de verify, logger le code retour, la durée, et les 40 dernières
+   lignes de stdout/stderr (plus la première ligne contenant "[ERROR]").
+2. Vérifier que `jf mvn-config` (même options que pour les enfants) est exécuté
+   dans le répertoire de travail du parent avant le verify, sinon l'ajouter.
+3. Ajouter un test : verify en échec → la sortie Maven apparaît dans les logs.
+</contraintes>
+<format>Diff minimal, commit atomique sur feature/verification-loop.</format>
