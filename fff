@@ -1,0 +1,50 @@
+<objectif>
+Ajouter au module scripts/secupdate une abstraction de vérification de build
+(BuildVerifier) avec une implémentation mock configurable, pour préparer la boucle
+de vérification des MR de sécurité. La vraie plateforme de build interne sera
+branchée plus tard : seul le contrat et le mock sont à livrer ici.
+</objectif>
+
+<regles>
+- Analyse d'abord l'existant (structure de secupdate, conventions de nommage,
+  chargement de parents.json, style des tests dans scripts/tests) et respecte-le.
+- Python 3, bibliothèque standard uniquement (dataclasses, enum, abc, json, pathlib).
+- Montre-moi le plan puis le diff avant d'appliquer quoi que ce soit.
+- Ne modifie aucun comportement existant : les ~80 tests actuels doivent rester verts.
+- Aucun secret, token ou URL interne en dur.
+</regles>
+
+<contraintes>
+1. Modèle (dataclasses) :
+   - BuildStatus (Enum) : OK, KO, TIMEOUT, ERROR.
+   - BuildRequest : parent, parent_branch, parent_version, microservices (liste).
+   - BuildResult par microservice : microservice, status, build_id, log_url,
+     log_excerpt (str, tronqué à N lignes configurables), duration_seconds.
+   - VerificationReport : request, results, helpers all_ok() et failed().
+2. Interface BuildVerifier (ABC) : verify(request) -> VerificationReport.
+3. MockBuildVerifier :
+   - scénarios : all_ok, all_ko, mixed (KO sur une liste de microservices donnée
+     ou le premier par défaut), timeout, error ;
+   - scénario lu depuis la config, surchargeable par la variable d'env
+     SECUPDATE_MOCK_SCENARIO ;
+   - pour KO, log_excerpt chargé depuis des fixtures dans
+     scripts/tests/fixtures/build_logs/ : compilation_error.log,
+     dependency_conflict.log, test_failure.log, repository_unavailable.log
+     (logs Maven réalistes mais fictifs, sans nom interne ni secret) ;
+   - totalement déterministe.
+4. Fabrique get_build_verifier(config) : "mock" par défaut, "platform" lève
+   NotImplementedError avec un message clair.
+5. Config : nouvelle section optionnelle par parent dans parents.json,
+   verification: { enabled: false, builder: "mock", mock_scenario: "all_ok",
+   log_excerpt_lines: 80 }. Absente = désactivée. Rétrocompatible.
+6. Rien n'est appelé depuis le job CI pour l'instant (branchement dans une étape suivante).
+</contraintes>
+
+<format>
+- Nouveaux fichiers dans scripts/secupdate (par ex. verification/model.py,
+  verification/verifier.py, verification/mock.py) selon les conventions existantes.
+- Tests unittest dans scripts/tests : chaque scénario, surcharge par env,
+  config absente, troncature du log, fabrique.
+- Commande pour lancer toute la suite de tests et résultat attendu.
+- Travail sur la branche feature/verification-loop, un commit atomique.
+</format>
