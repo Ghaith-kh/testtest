@@ -1,0 +1,30 @@
+<objectif>
+Brancher la vérification dans le job xray_security_update : après création/MAJ de
+la MR d'un parent, si verification.enabled est vrai pour ce parent, exécuter
+BuildVerifier (mock) + re-audit Xray réel + publication note/commit status sur
+cette MR. Comportement inchangé pour tous les parents où la vérification est absente
+ou désactivée.
+</objectif>
+
+<regles>
+- Réutiliser uniquement les briques existantes (verification/, reaudit, report).
+- Python 3, bibliothèque standard. Plan puis diff avant application. Tests verts.
+- Aucun secret dans le code ou les logs.
+</regles>
+
+<contraintes>
+1. Point d'appel unique, juste après la création/MAJ de la MR, par parent.
+2. Toute exception de la vérification est capturée et loggée : elle ne doit jamais
+   faire échouer le job ni empêcher le traitement des autres parents.
+3. Aucune vérification si la MR n'a pas changé (pas de nouveau commit) : éviter les
+   runs inutiles.
+4. Log clair : "verification: skipped (disabled)" / "verification: OK|KO" par parent.
+5. parents.json : verification.enabled = true UNIQUEMENT pour fraudempa-pom-parent,
+   avec builder "mock", audit.enabled true, report.enabled true.
+</contraintes>
+
+<format>
+- Diff minimal dans le point d'entrée du job + tests unittest : parent désactivé =
+  aucun appel, exception = job continue, MR inchangée = skip.
+- Commit atomique sur feature/verification-loop.
+</format>
