@@ -1,0 +1,5 @@
+Ni A ni B : garder un needs simple et non conditionnel renovate_pay → xray
+(needs: [{job: renovate_pay, artifacts: false}]), car les deux jobs peuvent
+modifier les mêmes dépôts parents (repo_list). Pas de logique conditionnelle.
+Si renovate_pay échoue, xray doit quand même tourner : ajoute
+allow_failure: true sur renovate_pay ou explique l'alternative.
