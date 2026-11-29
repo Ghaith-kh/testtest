@@ -1,0 +1,17 @@
+<objectif>
+Corriger le filtre --parent / PARENT : la valeur de la matrice est un nom court
+(ex. fraudempa-pom-parent) mais le code l'utilise tel quel comme projet GitLab
+→ 404 sur GET /projects/fraudempa-pom-parent.
+</objectif>
+<regles>Plan puis diff, tests verts, bibliothèque standard, aucun secret.</regles>
+<contraintes>
+1. Résoudre PARENT vers l'entrée de parents.json : correspondance exacte sur le
+   chemin complet, sinon sur le dernier segment du chemin (nom court).
+2. Erreur explicite si aucun parent ou plusieurs parents correspondent
+   (lister les candidats).
+3. Tous les appels API utilisent le chemin complet issu de parents.json,
+   URL-encodé (urllib.parse.quote(path, safe="")).
+4. Le nom court reste utilisé pour le nom du job et reports/<nom court>/.
+5. Tests : nom court, chemin complet, inconnu, ambigu, encodage du chemin.
+</contraintes>
+<format>Diff minimal, commit atomique sur feature/ci-output.</format>
