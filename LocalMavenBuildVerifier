@@ -1,0 +1,35 @@
+<objectif>
+Ajouter un LocalMavenBuildVerifier : build réel des microservices enfants dans le
+job (mvn -B verify), contre le parent de la MR, sans aucune publication ni release.
+</objectif>
+
+<regles>
+- Réutiliser l'existant : clones des enfants et parent "-verify-SNAPSHOT" déjà
+  préparés pour le re-audit, settings.xml temporaire, dépôt local isolé .m2-verify,
+  logging code/durée/40 dernières lignes, nettoyage final.
+- Python 3, bibliothèque standard. Plan puis diff. Tests verts. Aucun secret.
+</regles>
+
+<contraintes>
+1. Implémente BuildVerifier ; builder "local" dans la fabrique, à côté de
+   "mock" (défaut inchangé) et "platform".
+2. Commande par enfant : mvn -B -s <settings> -Dmaven.repo.local=<.m2-verify>
+   verify -DskipITs -Djib.skip=true -Ddockerfile.skip=true -Ddocker.skip=true
+   (options supplémentaires configurables par parent : extra_maven_args).
+3. Interdits vérifiés par le code : refuser de lancer une commande Maven d'enfant
+   contenant install, deploy, release:, ou -DaltDeploymentRepository ;
+   lever une erreur explicite.
+4. Aucun git commit/push/tag dans les dossiers des enfants.
+5. Timeout par enfant configurable (défaut 900 s) → statut TIMEOUT ; un enfant en
+   échec n'arrête pas les autres ; log_excerpt = 40 dernières lignes + première
+   ligne "[ERROR]".
+6. Config : verification.builder = "local" pour activer ; défaut reste "mock".
+</contraintes>
+
+<format>
+- Nouveau fichier verification/local_maven.py selon les conventions.
+- Tests unittest (exécuteur de commandes mocké) : commande construite, refus
+  install/deploy/release, OK/KO/TIMEOUT, enfant KO n'arrête pas les autres,
+  nettoyage appelé.
+- Branche dédiée depuis la version à jour, commit atomique.
+</format>
