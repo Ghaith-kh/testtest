@@ -1,0 +1,50 @@
+<objectif>
+Rendre la sortie du job xray_security_update lisible dans GitLab CI : tests
+silencieux, sections repliables par parent et par étape, et un résumé final clair.
+Aucun changement fonctionnel : mêmes correctifs, mêmes MR, mêmes décisions.
+</objectif>
+
+<regles>
+- Analyse d'abord le logging existant (configuration du logger, format des lignes
+  "HH:MM:SS LEVEL", fonction qui exécute et loggue les commandes "$ ...") et
+  étends-le : pas de second système de log.
+- Python 3, bibliothèque standard uniquement.
+- Plan puis diff avant application. Tous les tests restent verts.
+- Garder le masquage des secrets existant ([MASKED]) sur toutes les sorties.
+</regles>
+
+<contraintes>
+1. Tests silencieux :
+   - aucun log applicatif dans la sortie de `python3 -m unittest discover` :
+     utiliser self.assertLogs(...) dans les tests qui vérifient un message, et
+     désactiver le logging dans les autres (setUp/tearDown ou base de test commune) ;
+   - la sortie CI des tests ne doit contenir que la progression et "OK".
+2. Sections repliables GitLab :
+   - helper (context manager) ci_section(name, title, collapsed=True) qui écrit
+     les marqueurs section_start/section_end GitLab (timestamp Unix, \r\033[0K) ;
+   - désactivé automatiquement hors CI (variable GITLAB_CI absente) ;
+   - une section par parent, contenant des sous-sections : renovate, clone,
+     audit, fixes, verify, verification, merge_request ;
+   - les sections restent dépliées (collapsed=False) si l'étape est en erreur
+     ou en warning, pour voir le problème immédiatement.
+3. Résumé final :
+   - à la fin du job, un tableau texte aligné, un parent par ligne : parent,
+     microservices scannés, CVE détectées, correctifs appliqués / annulés,
+     verify (OK/KO + durée), vérification (OK/KO/désactivée), MR (lien ou "aucune") ;
+   - même contenu écrit en Markdown dans reports/summary.md (artefact existant
+     reports/) ;
+   - pas de couleurs ANSI dans le fichier, couleurs autorisées en console
+     (vert OK, rouge KO) uniquement si GITLAB_CI est présent.
+4. Format de log inchangé pour les lignes existantes (compatibilité avec ce que
+   l'équipe lit déjà).
+</contraintes>
+
+<format>
+- Nouveau module (ex. scripts/secupdate/ci_output.py) + modifications minimales
+  aux points d'appel existants.
+- Tests unittest : ci_section en CI / hors CI, section dépliée en cas d'erreur,
+  rendu du résumé (texte et Markdown) sur 2 parents fictifs, absence d'ANSI dans
+  summary.md.
+- Commande de la suite complète et résultat attendu.
+- Branche feature/ci-output dédiée (partant de la branche à jour), commit atomique.
+</format>
