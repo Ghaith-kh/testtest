@@ -1,0 +1,42 @@
+<objectif>
+Ajouter un job manuel xray_adhoc permettant de lancer le bot sur un POM parent
+absent de parents.json, défini par une variable saisie dans "Run pipeline",
+sans modifier la configuration officielle ni le pipeline quotidien.
+</objectif>
+
+<regles>
+- Réutiliser entièrement le traitement d'un parent existant (même enchaînement :
+  scan, correctifs, verify, MR, résumé) : aucune logique dupliquée.
+- Python 3, bibliothèque standard uniquement.
+- Plan puis diff avant application. Tous les tests restent verts.
+- Aucun secret en clair ; variables protégées et caches inchangés.
+</regles>
+
+<contraintes>
+1. Variable AD_HOC_PARENT au format :
+   "<chemin complet du parent>|<groupe1>,<groupe2>"
+   ex. lcl/pay/autregroupe/autre-pom-parent|lcl/pay/autregroupe
+2. Job xray_adhoc dans le stage security :
+   - créé uniquement si AD_HOC_PARENT est non vide
+     (rules: if: $AD_HOC_PARENT) ; absent du pipeline quotidien sinon ;
+   - needs: unit_tests ; nom de job lisible.
+3. Validation par le code avant tout appel réseau, avec erreur explicite :
+   - format (un "|", chemin et groupes non vides, caractères autorisés) ;
+   - le parent existe et est accessible au bot (API GitLab, chemin URL-encodé) ;
+   - chaque groupe existe et est accessible ;
+   - refus si le parent est déjà dans parents.json (message : utiliser le job
+     officiel).
+4. Configuration appliquée au parent ad hoc : valeurs par défaut, include/exclude
+   vides, verification désactivée (forcée, non surchargeable).
+5. Résumé et summary.md marqués "ad hoc" ; dossier reports/adhoc-<nom court>/.
+6. Le job xray officiel (matrix) et parents.json ne sont pas modifiés.
+</contraintes>
+
+<format>
+- Diff du .gitlab-ci.yml + modifications Python minimales.
+- Tests unittest : parsing valide, formats invalides (sans "|", groupe vide,
+  caractères interdits), parent déjà déclaré, parent ou groupe inaccessible
+  (API mockée), vérification forcée désactivée, marquage "ad hoc".
+- Commande de la suite complète et résultat attendu.
+- Branche dédiée depuis la version à jour, commit atomique.
+</format>
