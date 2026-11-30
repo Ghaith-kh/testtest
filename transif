@@ -41,3 +41,14 @@ le POM parent.
   flag désactivé = comportement inchangé.
 - Branche dédiée, commit atomique.
 </format>
+A, avec ces précisions :
+- Une liste globale par défaut, dans un fichier de config (ex.
+  config/sensitive_libs.json), pas en dur dans le code : Spring Boot,
+  Spring Framework, Hibernate, Jackson, Netty, drivers BDD
+  (groupId ou groupId:artifactId, jokers autorisés).
+- Chaque parent peut AJOUTER des librairies à cette liste dans sa config
+  (jamais en retirer).
+- La même liste sert aux correctifs directs ET transitifs : une seule source.
+- Les montées majeures restent toujours bloquées, liste ou pas.
+- Une librairie bloquée apparaît dans le résumé comme
+  "non appliqué (sensible)" ou "non appliqué (majeure)".
