@@ -1,0 +1,46 @@
+<objectif>
+Corriger le script de smoke test Copilot du job GitLab CI
+copilot_smoke_test (dépôt renovate-pay). Remplacer l'appel HTTP
+direct à https://api.githubcopilot.com/chat/... (refusé : « Personal
+Access Tokens are not supported ») par un appel au CLI officiel
+`copilot -p`, qui gère lui-même l'authentification via
+COPILOT_GITHUB_TOKEN.
+</objectif>
+
+<regles>
+- Garder les étapes existantes qui fonctionnent : version de Node/npm,
+  installation du CLI, contrôle du proxy, NODE_USE_ENV_PROXY=1.
+- Supprimer tout appel direct (curl, requests, urllib) à
+  api.githubcopilot.com et toute construction d'en-tête Authorization.
+- Vérifier seulement la PRÉSENCE de COPILOT_GITHUB_TOKEN, sans jamais
+  l'afficher, le logguer, ni l'écrire dans un fichier.
+- Appel attendu :
+  timeout 180 copilot -p "Lis README.md et résume-le en 3 lignes. Ne modifie aucun fichier." \
+    -s --no-ask-user --available-tools='view,grep,glob'
+- Après l'appel, vérifier qu'aucun fichier n'a été modifié :
+  git status --porcelain, en excluant .copilot-home et .copilot-cli ;
+  échec du job si une modification est détectée.
+- COPILOT_HOME doit pointer vers $CI_PROJECT_DIR/.copilot-home,
+  supprimé en fin de job (le répertoire de build est persistant).
+- Messages de log en français, préfixés INFO / ERREUR, une section
+  numérotée par contrôle.
+</regles>
+
+<contraintes>
+- Aucun secret, aucune valeur de jeton, aucune URL interne en dur :
+  tout passe par les variables CI.
+- Bibliothèque standard uniquement (pas de nouvelle dépendance).
+- Code de sortie différent de 0 et message ERREUR explicite si le
+  jeton est absent, si copilot -p échoue ou dépasse le délai, ou si
+  un fichier a été modifié.
+- Ne toucher qu'au script de smoke test et au job
+  copilot_smoke_test ; aucun autre job du .gitlab-ci.yml.
+- Le job reste manuel, désactivé par défaut
+  (COPILOT_SMOKE_ENABLED == "true"), allow_failure: true.
+</contraintes>
+
+<format>
+1. D'abord un plan en 3 à 5 points, puis attends ma validation.
+2. Ensuite le diff unifié des fichiers modifiés, sans les appliquer.
+3. Enfin la liste des points à vérifier dans le log du job.
+</format>
