@@ -1,0 +1,43 @@
+<objectif>
+Corriger les CVE portées par des dépendances transitives qu'aucune propriété du
+POM parent ne pilote aujourd'hui, de façon déterministe, en modifiant uniquement
+le POM parent.
+</objectif>
+
+<regles>
+- Analyse d'abord comment secupdate calcule et applique les correctifs (lien
+  dépendance → propriété, property_rules.json) et étends ce mécanisme.
+- Python 3, bibliothèque standard. Plan puis diff. Tests verts. Aucun secret.
+- Ne jamais modifier les POM des enfants.
+</regles>
+
+<contraintes>
+1. Pour chaque CVE sans propriété correspondante, retrouver qui tire la
+   dépendance : chemin d'impact Xray, confirmé par
+   mvn dependency:tree -Dincludes=<groupId>:<artifactId> sur un enfant concerné.
+2. Appliquer le premier levier possible, dans cet ordre :
+   a. monter la dépendance directe qui l'apporte, si sa version est une propriété
+      du parent et qu'une version corrigée l'embarque ;
+   b. surcharger la propriété du BOM qui la gère (ex. netty.version,
+      jackson-bom.version), repérée via mvn help:effective-pom du parent ;
+   c. épingler dans <dependencyManagement> du parent (nouvelle propriété +
+      entrée) avec la version corrigée minimale.
+   Jamais d'exclusion automatique.
+3. Chaque modification porte un commentaire XML :
+   <!-- secupdate: CVE-XXXX, transitive via groupId:artifactId -->
+4. Mêmes règles de risque : montée majeure ou librairie sensible → pas appliquée
+   automatiquement, signalée dans le résumé (traitement MR draft plus tard).
+5. Les correctifs transitifs passent par la même garde mvn verify et la même
+   vérification des enfants que les autres.
+6. Résumé et note de MR : distinguer correctifs directs / transitifs (et levier
+   utilisé) / non corrigeables (pas de version corrigée).
+7. Config par parent : transitive.enabled (false par défaut).
+</contraintes>
+
+<format>
+- Nouveau module (ex. secupdate/transitive.py) selon les conventions.
+- Tests unittest (exécuteur mocké) : choix de chaque levier a/b/c, priorité entre
+  leviers, majeure refusée, commentaire XML présent, aucune modification d'enfant,
+  flag désactivé = comportement inchangé.
+- Branche dédiée, commit atomique.
+</format>
