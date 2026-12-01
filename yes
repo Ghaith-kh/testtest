@@ -1,0 +1,145 @@
+<objectif>
+Dans renovate-pay (scripts/secupdate), faire écrire par l'étape de
+vérification existante (celle qui produit reports/<parent>/summary.md
+et le statut cve-verification) un fichier structuré
+reports/<parent>/verification.json, consommé par l'application Java
+remediation-agents. Ne pas réécrire la vérification : ajouter
+uniquement cette sortie.
+</objectif>
+
+<regles>
+- Identifier d'abord le module et la fonction qui produisent le
+  résultat de vérification par enfant, et réutiliser ces données
+  (aucun nouveau scan, aucun nouveau build).
+- Format exact (clés en snake_case) :
+  {
+    "schema_version": 1,
+    "parent": "<chemin complet GitLab du parent>",
+    "parent_short_name": "<nom court issu de parents.json>",
+    "sha": "<SHA vérifié>",
+    "generated_at": "<ISO 8601 UTC>",
+    "status": "ok" | "ko",
+    "children": [
+      {
+        "name": "<nom du microservice>",
+        "project_path": "<chemin GitLab>",
+        "status": "ok" | "ko" | "skipped",
+        "failed_phase": null | "build" | "audit",
+        "build_log": "<chemin relatif à reports/<parent>/, ou null>",
+        "remaining_cves": [
+          {"id": "...", "package": "groupId:artifactId",
+           "version": "...", "severity": "..."}
+        ]
+      }
+    ]
+  }
+- Le statut global vaut "ko" si au moins un enfant est "ko".
+- Enfants triés par nom, CVE triées par id (sortie déterministe).
+- Écriture atomique : fichier temporaire puis os.replace.
+- summary.md, la note de MR et le statut cve-verification restent
+  strictement identiques.
+</regles>
+
+<contraintes>
+- Python 3, bibliothèque standard uniquement (json, pathlib, datetime).
+- Aucun secret, aucune URL contenant un identifiant ; chemins de log
+  relatifs ; ne jamais copier le settings.xml temporaire ni son contenu.
+- Si l'écriture échoue : log ERREUR, sans impact sur la vérification
+  ni sur la MR.
+- Tests unittest dans scripts/tests : tous ok ; 1 enfant ko en build ;
+  1 enfant ko en audit avec CVE restantes ; enfant skipped ; ordre
+  déterministe ; échec d'écriture sans impact.
+- Vérifier que reports/ figure déjà dans les artifacts du job de
+  vérification ; sinon, proposer uniquement cet ajout dans .gitlab-ci.yml.
+- Branche dédiée feat/verification-json ; aucun commit automatique.
+</contraintes>
+
+<format>
+1. Fichier et fonction identifiés, puis plan en 5 points maximum.
+   Attends ma validation.
+2. Diff unifié, sans l'appliquer.
+3. Commande des tests, puis exemple de verification.json pour fraudempa.
+</format>
+
+<objectif>
+Faire évoluer le squelette existant de remediation-agents (packages
+application, config, domain, infrastructure ; NoopDiagnosticEngine)
+sur quatre points :
+A. migrer de Jackson 2 vers Jackson 3 (Spring Boot 4) ;
+B. remplacer la configuration par parent par un mode transmis par le
+   pipeline ;
+C. lire reports/<parent>/verification.json et produire un diagnostic
+   par microservice en échec (le champ microservice ne doit plus être
+   null) ;
+D. écrire reports/<parent>/diagnostics.json.
+Aucun appel à une IA à cette étape : le moteur reste NoopDiagnosticEngine.
+</objectif>
+
+<regles>
+A. Jackson 3
+- Supprimer com.fasterxml.jackson.core:jackson-databind.
+- Ajouter org.springframework.boot:spring-boot-starter-jackson.
+- Retirer toutes les balises <version> des dépendances gérées par
+  Spring Boot (les versions viennent du parent lcl-parent-agentic et
+  du BOM Spring Boot).
+- Imports tools.jackson.* ; seules les annotations restent en
+  com.fasterxml.jackson.annotation.*.
+- Utiliser le JsonMapper injecté par Spring, jamais new ObjectMapper().
+- snake_case via spring.jackson.property-naming-strategy dans
+  application.yml.
+
+B. Mode
+- Supprimer la configuration par parent de RemediationProperties :
+  parents.json (renovate-pay) est la seule source de vérité.
+- JobInputs lit les variables d'environnement PARENT, CI_COMMIT_SHA,
+  REPORTS_DIR et REMEDIATION_MODE (OFF | SHADOW ; absent ou inconnu
+  = OFF).
+- OFF : log INFO « agent désactivé pour <parent> », sortie 0, aucun
+  fichier lu ni écrit.
+
+C. Entrée
+- Records VerificationResult, ChildResult et RemainingCve, alignés
+  sur ce format :
+  {schema_version, parent, parent_short_name, sha, generated_at,
+   status, children[{name, project_path, status, failed_phase,
+   build_log, remaining_cves[{id, package, version, severity}]}]}
+- Refuser schema_version différent de 1, ou un sha différent de
+  CI_COMMIT_SHA (erreur explicite).
+- build_log doit rester à l'intérieur de REPORTS_DIR/<parent>/
+  (refus des chemins absolus et de « .. »).
+- Un DiagnosticContext par enfant au statut "ko" : microservice = name,
+  avec failed_phase, build_log et remaining_cves.
+- Fichier absent ou aucun enfant ko : log INFO, sortie 0, rien écrit.
+
+D. Sortie
+- REPORTS_DIR/<parent>/diagnostics.json :
+  {schema_version: 1, parent, sha, mode, generated_at,
+   diagnostics: [Diagnostic, ...]}, diagnostics triés par microservice.
+- Écriture atomique (fichier temporaire puis Files.move ATOMIC_MOVE).
+- Logs en français, MDC parent + sha.
+</regles>
+
+<contraintes>
+- Aucune nouvelle dépendance hors starters Spring Boot (core,
+  jackson, validation, test). Aucune option de compatibilité
+  Jackson 2 (spring-boot-jackson2, use-jackson2-defaults).
+- Aucun secret, aucune URL interne en dur ; aucun appel réseau ;
+  aucune écriture hors de REPORTS_DIR.
+- Codes de sortie : 0 si OFF, rien à faire ou succès en SHADOW ;
+  1 pour une entrée invalide (schéma, sha, chemin).
+- Tests JUnit 5 : mode absent = OFF ; OFF n'écrit rien ; 0 ko ;
+  1 ko ; 2 ko (triés) ; fichier absent ; JSON invalide ; mauvais
+  schema_version ; sha différent ; build_log avec « .. » ; JSON de
+  sortie en snake_case.
+- mvn dependency:tree : aucun com.fasterxml.jackson.core hors
+  jackson-annotations.
+- Branche dédiée feat/verification-input ; aucun commit automatique.
+</contraintes>
+
+<format>
+1. Plan en 6 points maximum, avec la liste des fichiers créés,
+   modifiés et supprimés. Attends ma validation.
+2. Diff unifié, fichier par fichier, en commençant par pom.xml, sans
+   l'appliquer.
+3. Commande mvn -B verify et résultat attendu.
+</format>
