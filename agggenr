@@ -1,0 +1,61 @@
+<objectif>
+Initialiser le squelette d'une application Spring Boot 4 nommée
+« remediation-agents », lancée comme job GitLab CI (pas de serveur
+web). Elle hébergera plus tard deux agents IA (Diagnostic, puis
+Correcteur) pour le bot de sécurité renovate-pay. À cette étape :
+structure, configuration, contrat du domaine et tests uniquement.
+Aucun appel à une IA, aucune dépendance au SDK Copilot.
+</objectif>
+
+<regles>
+- Maven, Java 25, Spring Boot 4.0.x (dernière version patch stable).
+  Si un POM parent LCL applicatif existe (lcl-parent-app), l'utiliser
+  comme <parent> ; sinon spring-boot-starter-parent. Me demander
+  avant de choisir.
+- groupId fr.lcl.pay.common, artifactId remediation-agents.
+- Application en ligne de commande : spring.main.web-application-type=none,
+  point d'entrée via ApplicationRunner, code de sortie explicite
+  (ExitCodeGenerator).
+- Architecture hexagonale, packages :
+  - domain : record Diagnostic (parent, sha, microservice, categorie,
+    causeRacine, preuves, dependanceEnCause, correctifPropose,
+    confiance) ; enums Categorie et Confiance ; interface
+    DiagnosticEngine { Diagnostic diagnose(DiagnosticContext ctx); }
+  - application : DiagnosticService qui orchestre (lire le contexte,
+    appeler le moteur, valider, écrire le résultat).
+  - infrastructure : adaptateur provisoire NoopDiagnosticEngine qui
+    renvoie un diagnostic « NON_ANALYSE », confiance BASSE ; écriture
+    du JSON dans reports/<parent>/diagnostic.json.
+  - config : @ConfigurationProperties(prefix = "remediation") avec,
+    par parent, enabled (false par défaut) et mode (SHADOW par défaut).
+- Entrées par variables d'environnement : PARENT, CI_COMMIT_SHA,
+  REPORTS_DIR. Validation au démarrage (Jakarta Validation), avec un
+  message clair si une entrée manque.
+- Si le parent n'est pas activé : log INFO « agent désactivé pour
+  <parent> » et sortie 0 sans rien faire.
+- Sérialisation JSON avec Jackson, champs en snake_case, format stable.
+- Logs en français, préfixés par le parent et le SHA (MDC).
+</regles>
+
+<contraintes>
+- Aucun secret, aucun jeton, aucune URL interne en dur.
+- Pas de nouvelle dépendance hors starters Spring Boot (core,
+  validation, test) et Jackson.
+- Le mode SHADOW n'écrit que dans REPORTS_DIR : jamais de commentaire
+  de MR, jamais de modification de POM, jamais d'appel réseau.
+- Tests JUnit 5 obligatoires : propriétés (valeurs par défaut
+  enabled=false, SHADOW), parent désactivé → sortie 0 sans fichier,
+  parent activé → diagnostic.json valide et conforme au record.
+- Ajouter un .gitignore Java/Maven et un README court (but, variables
+  d'entrée, lancement local avec mvn spring-boot:run).
+- Branche dédiée feat/init-remediation-agents ; aucun commit
+  automatique.
+</contraintes>
+
+<format>
+1. D'abord : la question sur le POM parent, puis le plan (arborescence
+   des fichiers + rôle de chacun en une ligne). Attends ma validation.
+2. Ensuite : les fichiers un par un, en commençant par pom.xml puis
+   le domaine.
+3. Enfin : la commande pour lancer les tests et le résultat attendu.
+</format>
