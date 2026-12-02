@@ -1,7 +1,24 @@
-Option B, avec setBaseDirectory uniquement (pas de setEnvironment).
-COPILOT_HOME obligatoire quand REMEDIATION_ENGINE=COPILOT : chemin
-converti en absolu (toAbsolutePath), dossier créé s'il n'existe pas,
-message d'erreur explicite si absente. Le runtime est toujours
-configuré (RuntimeConnection.forSpawnedStdio avec cliPath ou
-"copilot" par défaut), mode EMPTY. Test JUnit : COPILOT_HOME absente
-→ Analyse de repli avec cause explicite.
+New-Item -ItemType Directory -Force target\reports\fraudempa\logs | Out-Null
+@'
+[INFO] Building fraudempa-batch 2.4.1
+[INFO] --- maven-enforcer-plugin:3.5.0:enforce (enforce) @ fraudempa-batch ---
+[WARNING] Rule 0: org.apache.maven.enforcer.rules.dependency.DependencyConvergence failed with message:
+Failed while enforcing releasability.
+Dependency convergence error for org.apache.commons:commons-text:jar:1.9 paths to dependency are:
++-fr.lcl.pay:fraudempa-batch:2.4.1
+  +-org.apache.commons:commons-text:jar:1.10.0
+and
++-fr.lcl.pay:fraudempa-batch:2.4.1
+  +-com.exemple.legacy:legacy-report-lib:3.2.0
+    +-org.apache.commons:commons-text:jar:1.9
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-enforcer-plugin:3.5.0:enforce (enforce) on project fraudempa-batch: Some Enforcer rules have failed.
+[INFO] BUILD FAILURE
+'@ | Set-Content -Encoding utf8NoBOM target\reports\fraudempa\logs\fraudempa-batch-build.log
+
+
+
+
+
+"status": "ko",
+"failed_phase": "build",
+"build_log": "logs/fraudempa-batch-build.log",
