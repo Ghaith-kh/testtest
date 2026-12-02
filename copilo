@@ -1,61 +1,55 @@
 <objectif>
-Dans remediation-agents (branche feat/verification-input), faire
-évoluer la sortie diagnostics.json pour séparer les faits constatés par
-le pipeline de l'analyse produite par le moteur, et rendre visible une
-valeur de REMEDIATION_MODE invalide.
+Dans remediation-agents, créer deux composants Java purs (sans SDK,
+sans réseau) qui préparent l'appel à l'IA et contrôlent sa réponse :
+1. DiagnosticPromptBuilder : construit le prompt à partir d'un
+   DiagnosticContext ;
+2. AnalyseResponseParser : transforme la réponse texte de l'IA en
+   Analyse validée, ou en Analyse de repli.
 </objectif>
 
 <regles>
-A. Séparation faits / analyse
-- Le record Diagnostic devient :
-  Diagnostic(String microservice, Faits faits, Analyse analyse)
-- Faits(String failedPhase, String buildLog, List<RemainingCve> remainingCves)
-  → recopiés tels quels depuis ChildResult par DiagnosticService,
-    jamais par le moteur.
-- Analyse(Categorie categorie, String causeRacine, List<String> preuves,
-  DependanceEnCause dependanceEnCause, String correctifPropose,
-  Confiance confiance)
-  → seule sortie du moteur : DiagnosticEngine.analyse(DiagnosticContext)
-    renvoie une Analyse, pas un Diagnostic.
-- parent et sha restent uniquement au niveau racine de diagnostics.json
-  (supprimer le doublon dans chaque diagnostic).
-- NoopDiagnosticEngine renvoie Analyse(NON_ANALYSE, ..., BASSE).
-- generated_at tronqué à la seconde (ISO 8601 UTC).
-- schema_version reste à 1 : aucun consommateur n'existe encore.
+DiagnosticPromptBuilder
+- Le prompt contient : le rôle (expert Maven / sécurité des
+  dépendances), les faits (microservice, failed_phase, remaining_cves),
+  l'extrait du log, puis la consigne de répondre UNIQUEMENT par un
+  objet JSON conforme au schéma d'Analyse (snake_case, valeurs
+  d'énumération autorisées listées explicitement).
+- Consignes au modèle : ne rien inventer ; preuves = citations
+  exactes du log ; versionCible à null en cas d'incertitude ;
+  correctif limité au POM du parent ; jamais d'exclusion de
+  dépendance, de version inférieure ni de désactivation de tests.
+- Log : seulement les 200 dernières lignes (configurable), lu
+  uniquement si build_log est présent et confiné à REPORTS_DIR.
+- Masquage avant envoi (classe LogSanitizer) : jetons, mots de passe,
+  en-têtes Authorization, identifiants dans les URL
+  (https://user:pass@...), remplacés par [MASQUÉ].
+- Le texte du log est délimité clairement dans le prompt et présenté
+  comme des données, jamais comme des instructions.
 
-B. Mode
-- Méthode statique RemediationMode.parse(String) :
-  null ou vide → OFF ;
-  trim + toUpperCase(Locale.ROOT) puis valueOf ;
-  valeur inconnue → log WARN « REMEDIATION_MODE inconnu '<valeur>' :
-  agent désactivé (OFF) », puis OFF.
-- Retirer @NotNull sur le mode dans JobInputs (absent = OFF).
+AnalyseResponseParser
+- Extrait le premier objet JSON de la réponse (tolère un bloc ```json).
+- Désérialise avec le JsonMapper (Jackson 3) en Analyse, puis valide :
+  enums connues, confiance présente, preuves non vides si la
+  confiance n'est pas BASSE, correctif_propose qui ne contient ni
+  <exclusion> ni désactivation de tests.
+- Réponse invalide → Analyse de repli : categorie NON_ANALYSE,
+  confiance BASSE, cause_racine « Réponse IA invalide : <raison> ».
+  Jamais d'exception vers l'appelant.
 </regles>
 
 <contraintes>
-- Le moteur ne doit pas pouvoir modifier les faits : DiagnosticService
-  assemble le Diagnostic final.
-- Aucune nouvelle dépendance ; Jackson 3 ; JSON en snake_case.
+- Aucune nouvelle dépendance ; aucun appel réseau ; aucun secret.
 - Tests JUnit 5 :
-  - faits recopiés à l'identique (failed_phase, build_log, CVE) ;
-  - un moteur de test qui renvoie une Analyse ne peut pas altérer
-    les faits ;
-  - parse : null, "", "shadow ", "SHADOW", "OFF", "SHADOWW"
-    (WARN vérifié avec OutputCaptureExtension) ;
-  - JSON de sortie conforme à l'exemple, en snake_case.
-- Tests existants adaptés et verts ; aucun commit automatique.
+  - prompt : contient les faits et le schéma, log tronqué à N lignes ;
+  - masquage : jeton, mot de passe, URL avec identifiants ;
+  - parser : JSON valide ; JSON dans un bloc ```json ; texte sans
+    JSON ; enum inconnue ; confiance HAUTE sans preuve ;
+    correctif avec <exclusion> → repli à chaque fois.
+- Branche feat/diagnostic-prompt ; aucun commit automatique.
 </contraintes>
 
 <format>
-1. Plan en 5 points maximum, avec la liste des fichiers modifiés.
-   Attends ma validation.
-2. Diff unifié fichier par fichier (domaine d'abord), sans appliquer.
-3. Commande mvn -B verify et exemple de diagnostics.json attendu.
+1. Plan en 5 points maximum, attends ma validation.
+2. Diff fichier par fichier, sans appliquer.
+3. Commande mvn -B verify.
 </format>
-
-
-Option A : record DependanceEnCause(String groupId, String artifactId,
-String versionActuelle, String versionCible). groupId, artifactId et
-versionActuelle obligatoires ; versionCible nullable (le diagnostic ne
-connaît pas toujours la version corrective). Format Maven exact, sans
-plage de versions.
