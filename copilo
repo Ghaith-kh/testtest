@@ -1,55 +1,64 @@
 <objectif>
-Dans remediation-agents, créer deux composants Java purs (sans SDK,
-sans réseau) qui préparent l'appel à l'IA et contrôlent sa réponse :
-1. DiagnosticPromptBuilder : construit le prompt à partir d'un
-   DiagnosticContext ;
-2. AnalyseResponseParser : transforme la réponse texte de l'IA en
-   Analyse validée, ou en Analyse de repli.
+Dans remediation-agents, créer CopilotDiagnosticEngine, une
+implémentation de DiagnosticEngine qui utilise le SDK Java de GitHub
+Copilot. Elle s'appuie sur DiagnosticPromptBuilder et
+AnalyseResponseParser (déjà existants). NoopDiagnosticEngine reste
+le moteur par défaut.
 </objectif>
 
 <regles>
-DiagnosticPromptBuilder
-- Le prompt contient : le rôle (expert Maven / sécurité des
-  dépendances), les faits (microservice, failed_phase, remaining_cves),
-  l'extrait du log, puis la consigne de répondre UNIQUEMENT par un
-  objet JSON conforme au schéma d'Analyse (snake_case, valeurs
-  d'énumération autorisées listées explicitement).
-- Consignes au modèle : ne rien inventer ; preuves = citations
-  exactes du log ; versionCible à null en cas d'incertitude ;
-  correctif limité au POM du parent ; jamais d'exclusion de
-  dépendance, de version inférieure ni de désactivation de tests.
-- Log : seulement les 200 dernières lignes (configurable), lu
-  uniquement si build_log est présent et confiné à REPORTS_DIR.
-- Masquage avant envoi (classe LogSanitizer) : jetons, mots de passe,
-  en-têtes Authorization, identifiants dans les URL
-  (https://user:pass@...), remplacés par [MASQUÉ].
-- Le texte du log est délimité clairement dans le prompt et présenté
-  comme des données, jamais comme des instructions.
+Dépendance
+- com.github:copilot-sdk-java, version figée dans une propriété
+  <copilot-sdk.version> (dernière version non « preview » disponible
+  dans notre dépôt Maven ; me la demander si elle n'est pas résolue).
+- Utiliser l'API exacte de cette version (vérifier les packages dans
+  le jar ou la Javadoc : ils ont changé entre les versions).
 
-AnalyseResponseParser
-- Extrait le premier objet JSON de la réponse (tolère un bloc ```json).
-- Désérialise avec le JsonMapper (Jackson 3) en Analyse, puis valide :
-  enums connues, confiance présente, preuves non vides si la
-  confiance n'est pas BASSE, correctif_propose qui ne contient ni
-  <exclusion> ni désactivation de tests.
-- Réponse invalide → Analyse de repli : categorie NON_ANALYSE,
-  confiance BASSE, cause_racine « Réponse IA invalide : <raison> ».
-  Jamais d'exception vers l'appelant.
+Choix du moteur
+- Variable REMEDIATION_ENGINE : NOOP (défaut, absent ou inconnu,
+  WARN si inconnu) | COPILOT. Un seul bean DiagnosticEngine actif
+  (@ConditionalOnProperty ou fabrique).
+
+CopilotDiagnosticEngine
+- Un CopilotClient pour tout le job (try-with-resources ou
+  @PreDestroy), démarré une fois ; une session par microservice.
+- Aucun outil pour le modèle : le gestionnaire de permissions REFUSE
+  toute demande, avec un log WARN « permission refusée : <type> ».
+  Jamais PermissionHandler.APPROVE_ALL.
+- Le prompt vient de DiagnosticPromptBuilder ; collecter le texte des
+  AssistantMessageEvent jusqu'au SessionIdleEvent.
+- Délai maximal par diagnostic : REMEDIATION_TIMEOUT_SECONDS (défaut
+  120). En cas de dépassement ou d'erreur du SDK, renvoyer l'Analyse
+  de repli (NON_ANALYSE, BASSE, cause explicite), sans exception.
+- La réponse brute passe par AnalyseResponseParser, toujours.
+- Modèle optionnel : REMEDIATION_MODEL (sinon le défaut du CLI).
+- Chemin du CLI : COPILOT_CLI_PATH optionnel, sinon le PATH.
+
+Audit
+- Écrire REPORTS_DIR/<parent>/prompts/<microservice>.txt (prompt
+  envoyé) et responses/<microservice>.txt (réponse brute), en
+  écriture atomique.
+- Ajouter à la racine de diagnostics.json : "engine" (NOOP | COPILOT)
+  et "model" (ou null).
 </regles>
 
 <contraintes>
-- Aucune nouvelle dépendance ; aucun appel réseau ; aucun secret.
-- Tests JUnit 5 :
-  - prompt : contient les faits et le schéma, log tronqué à N lignes ;
-  - masquage : jeton, mot de passe, URL avec identifiants ;
-  - parser : JSON valide ; JSON dans un bloc ```json ; texte sans
-    JSON ; enum inconnue ; confiance HAUTE sans preuve ;
-    correctif avec <exclusion> → repli à chaque fois.
-- Branche feat/diagnostic-prompt ; aucun commit automatique.
+- L'application ne lit, ne logue et ne transmet JAMAIS
+  COPILOT_GITHUB_TOKEN : c'est le CLI qui le lit lui-même.
+- Aucun secret ni URL interne en dur ; aucun appel réseau en mode OFF
+  ni avec le moteur NOOP.
+- Tests JUnit 5 sans réseau : le SDK est isolé derrière une petite
+  interface (CopilotGateway) simulée dans les tests : réponse valide ;
+  réponse invalide → repli ; délai dépassé → repli ; demande de
+  permission → refus + WARN ; moteur par défaut = NOOP ; faits
+  inchangés.
+- Tests existants verts ; branche feat/copilot-engine ; aucun commit
+  automatique.
 </contraintes>
 
 <format>
-1. Plan en 5 points maximum, attends ma validation.
-2. Diff fichier par fichier, sans appliquer.
+1. Plan en 6 points maximum + la version du SDK retenue. Attends ma
+   validation.
+2. Diff fichier par fichier (pom.xml d'abord), sans appliquer.
 3. Commande mvn -B verify.
 </format>
