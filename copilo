@@ -52,3 +52,10 @@ B. Mode
 2. Diff unifié fichier par fichier (domaine d'abord), sans appliquer.
 3. Commande mvn -B verify et exemple de diagnostics.json attendu.
 </format>
+
+
+Option A : record DependanceEnCause(String groupId, String artifactId,
+String versionActuelle, String versionCible). groupId, artifactId et
+versionActuelle obligatoires ; versionCible nullable (le diagnostic ne
+connaît pas toujours la version corrective). Format Maven exact, sans
+plage de versions.
