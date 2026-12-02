@@ -1,46 +1,54 @@
 <objectif>
-Corriger le script de smoke test Copilot du job GitLab CI
-copilot_smoke_test (dépôt renovate-pay). Remplacer l'appel HTTP
-direct à https://api.githubcopilot.com/chat/... (refusé : « Personal
-Access Tokens are not supported ») par un appel au CLI officiel
-`copilot -p`, qui gère lui-même l'authentification via
-COPILOT_GITHUB_TOKEN.
+Dans remediation-agents (branche feat/verification-input), faire
+évoluer la sortie diagnostics.json pour séparer les faits constatés par
+le pipeline de l'analyse produite par le moteur, et rendre visible une
+valeur de REMEDIATION_MODE invalide.
 </objectif>
 
 <regles>
-- Garder les étapes existantes qui fonctionnent : version de Node/npm,
-  installation du CLI, contrôle du proxy, NODE_USE_ENV_PROXY=1.
-- Supprimer tout appel direct (curl, requests, urllib) à
-  api.githubcopilot.com et toute construction d'en-tête Authorization.
-- Vérifier seulement la PRÉSENCE de COPILOT_GITHUB_TOKEN, sans jamais
-  l'afficher, le logguer, ni l'écrire dans un fichier.
-- Appel attendu :
-  timeout 180 copilot -p "Lis README.md et résume-le en 3 lignes. Ne modifie aucun fichier." \
-    -s --no-ask-user --available-tools='view,grep,glob'
-- Après l'appel, vérifier qu'aucun fichier n'a été modifié :
-  git status --porcelain, en excluant .copilot-home et .copilot-cli ;
-  échec du job si une modification est détectée.
-- COPILOT_HOME doit pointer vers $CI_PROJECT_DIR/.copilot-home,
-  supprimé en fin de job (le répertoire de build est persistant).
-- Messages de log en français, préfixés INFO / ERREUR, une section
-  numérotée par contrôle.
+A. Séparation faits / analyse
+- Le record Diagnostic devient :
+  Diagnostic(String microservice, Faits faits, Analyse analyse)
+- Faits(String failedPhase, String buildLog, List<RemainingCve> remainingCves)
+  → recopiés tels quels depuis ChildResult par DiagnosticService,
+    jamais par le moteur.
+- Analyse(Categorie categorie, String causeRacine, List<String> preuves,
+  DependanceEnCause dependanceEnCause, String correctifPropose,
+  Confiance confiance)
+  → seule sortie du moteur : DiagnosticEngine.analyse(DiagnosticContext)
+    renvoie une Analyse, pas un Diagnostic.
+- parent et sha restent uniquement au niveau racine de diagnostics.json
+  (supprimer le doublon dans chaque diagnostic).
+- NoopDiagnosticEngine renvoie Analyse(NON_ANALYSE, ..., BASSE).
+- generated_at tronqué à la seconde (ISO 8601 UTC).
+- schema_version reste à 1 : aucun consommateur n'existe encore.
+
+B. Mode
+- Méthode statique RemediationMode.parse(String) :
+  null ou vide → OFF ;
+  trim + toUpperCase(Locale.ROOT) puis valueOf ;
+  valeur inconnue → log WARN « REMEDIATION_MODE inconnu '<valeur>' :
+  agent désactivé (OFF) », puis OFF.
+- Retirer @NotNull sur le mode dans JobInputs (absent = OFF).
 </regles>
 
 <contraintes>
-- Aucun secret, aucune valeur de jeton, aucune URL interne en dur :
-  tout passe par les variables CI.
-- Bibliothèque standard uniquement (pas de nouvelle dépendance).
-- Code de sortie différent de 0 et message ERREUR explicite si le
-  jeton est absent, si copilot -p échoue ou dépasse le délai, ou si
-  un fichier a été modifié.
-- Ne toucher qu'au script de smoke test et au job
-  copilot_smoke_test ; aucun autre job du .gitlab-ci.yml.
-- Le job reste manuel, désactivé par défaut
-  (COPILOT_SMOKE_ENABLED == "true"), allow_failure: true.
+- Le moteur ne doit pas pouvoir modifier les faits : DiagnosticService
+  assemble le Diagnostic final.
+- Aucune nouvelle dépendance ; Jackson 3 ; JSON en snake_case.
+- Tests JUnit 5 :
+  - faits recopiés à l'identique (failed_phase, build_log, CVE) ;
+  - un moteur de test qui renvoie une Analyse ne peut pas altérer
+    les faits ;
+  - parse : null, "", "shadow ", "SHADOW", "OFF", "SHADOWW"
+    (WARN vérifié avec OutputCaptureExtension) ;
+  - JSON de sortie conforme à l'exemple, en snake_case.
+- Tests existants adaptés et verts ; aucun commit automatique.
 </contraintes>
 
 <format>
-1. D'abord un plan en 3 à 5 points, puis attends ma validation.
-2. Ensuite le diff unifié des fichiers modifiés, sans les appliquer.
-3. Enfin la liste des points à vérifier dans le log du job.
+1. Plan en 5 points maximum, avec la liste des fichiers modifiés.
+   Attends ma validation.
+2. Diff unifié fichier par fichier (domaine d'abord), sans appliquer.
+3. Commande mvn -B verify et exemple de diagnostics.json attendu.
 </format>
