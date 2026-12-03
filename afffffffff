@@ -1,55 +1,71 @@
 <objectif>
-Dans CopilotDiagnosticEngine, remplacer la gestion d'erreurs actuelle
-par un catch général : toute erreur pendant l'analyse Copilot est
-affichée dans le log et recopiée dans l'Analyse de repli. Le job ne
-plante jamais.
+Dans remediation-agents (branche feat/garde-fous), renforcer le
+contrôle de l'Analyse produite par l'IA sur trois points :
+A. preuves vérifiées dans le log ;
+B. correctif structuré et contrôlable par règles ;
+C. modèle réellement utilisé enregistré.
 </objectif>
 
 <regles>
-- Un seul try/catch (Exception e) autour de tout l'appel : démarrage
-  du client, création de session, envoi, attente, parsing.
-- Dans le catch :
-  - log.warn("Erreur Copilot pour {} : {} - {}", microservice,
-    e.getClass().getSimpleName(), message, e)
-    → le dernier argument e affiche la stack trace complète ;
-  - Analyse de repli : categorie NON_ANALYSE, confiance BASSE,
-    cause_racine « Erreur Copilot : <Classe> : <message> ».
-- Message = celui de la cause racine (remonter getCause() jusqu'au
-  bout : les CompletableFuture enveloppent l'erreur réelle dans une
-  ExecutionException).
-- InterruptedException : rétablir le drapeau
-  (Thread.currentThread().interrupt()) puis appliquer le repli.
-- L'événement d'erreur de session du SDK est transformé en exception,
-  pour passer par ce même catch. Écouteurs enregistrés AVANT l'envoi
-  du prompt.
-- Réponse vide (aucun texte reçu) : traitée comme une erreur, avec le
-  message « réponse vide (vérifier l'authentification Copilot) ».
+A. Preuves
+- AnalyseResponseParser reçoit le texte exact envoyé à l'IA (faits +
+  log masqué).
+- Chaque preuve doit apparaître mot pour mot dans ce texte (espaces
+  normalisés). Les preuves introuvables sont retirées et comptées dans
+  un nouveau champ « preuves_rejetees » (entier).
+- S'il ne reste aucune preuve alors que la confiance est MOYENNE ou
+  HAUTE : confiance ramenée à BASSE, et cause_racine suffixée de
+  « (preuves non vérifiées) ».
+
+B. Correctif structuré
+- correctif_propose devient un objet nullable CorrectifPropose :
+  action (enum MONTER_DEPENDANCE_DIRECTE | SURCHARGER_PROPRIETE_BOM |
+  EPINGLER_DEPENDENCY_MANAGEMENT), group_id, artifact_id, version,
+  propriete (nullable, obligatoire pour SURCHARGER_PROPRIETE_BOM),
+  justification (texte court).
+- Mettre à jour DiagnosticPromptBuilder : schéma JSON exact, valeurs
+  d'action autorisées, consigne « null si le POM du parent ne peut pas
+  corriger le problème ».
+- Règles de rejet dans le parser (correctif mis à null, analyse
+  conservée, motif ajouté dans un champ « correctif_rejete ») :
+  - version inférieure ou égale à version_actuelle (comparateur de
+    versions Maven écrit à la main : nombres, puis qualificatifs) ;
+  - texte contenant <exclusion>, skipTests, -DskipTests, maven.test.skip ;
+  - action inconnue ou coordonnées vides.
+- Montée de version majeure (premier nombre différent) : correctif
+  conservé, mais champ « majeure »: true (c'est le pipeline qui
+  décidera d'une MR draft).
+
+C. Modèle
+- Racine de diagnostics.json : « model » = modèle réellement utilisé
+  tel que renvoyé par le SDK (événement ou session) ; si l'information
+  est indisponible, le modèle demandé avec « model_source »:
+  "demande".
 </regles>
 
 <contraintes>
-- Le message d'erreur passe par LogSanitizer avant d'être loggé et
-  écrit dans diagnostics.json (un message d'erreur peut contenir une
-  URL avec identifiants).
-- Ne jamais lire, logguer ni transmettre la valeur de
-  COPILOT_GITHUB_TOKEN.
-- Pas de catch (Throwable) : on ne masque pas les erreurs de la JVM
-  (OutOfMemoryError…).
-- Tests JUnit (passerelle simulée) : exception directe ; exception
-  enveloppée dans une ExecutionException → cause racine affichée ;
-  événement d'erreur de session ; réponse vide ; InterruptedException
-  → drapeau rétabli ; message contenant un secret → masqué.
-- Tests existants verts ; branche feat/copilot-engine ; aucun commit
-  automatique.
+- Aucune nouvelle dépendance (pas de maven-artifact) ; Jackson 3 ;
+  snake_case ; les faits restent intouchables par le moteur.
+- Tests JUnit 5 sans réseau :
+  - preuve exacte acceptée ; preuve inventée rejetée et comptée ;
+    toutes inventées → confiance BASSE ;
+  - correctif valide accepté ; version inférieure rejetée ; version
+    égale rejetée ; <exclusion> rejeté ; skipTests rejeté ; action
+    inconnue rejetée ; 3.x → 4.0 marqué majeure ;
+  - comparateur : 1.9 < 1.10.0 ; 1.10.0 = 1.10 ; 2.0.0-RC1 < 2.0.0 ;
+  - SURCHARGER_PROPRIETE_BOM sans propriete rejeté.
+- Tests existants verts ; aucun commit automatique.
 </contraintes>
 
 <format>
-1. Plan en 5 points maximum, attends ma validation.
-2. Diff, sans appliquer.
-3. Commande mvn -B verify.
+1. Plan en 6 points maximum, avec la liste des fichiers. Attends ma
+   validation.
+2. Diff fichier par fichier (domaine, parser, prompt builder, tests),
+   sans l'appliquer.
+3. Commande mvn -B verify et exemple de diagnostics.json attendu.
 </format>
+*****
 
-
-**********
 
 <objectif>
 Créer dans remediation-agents un banc de scénarios de référence pour
