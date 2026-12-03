@@ -1,57 +1,21 @@
-<objectif>
-Dans renovate-pay (scripts/secupdate, branche feat/apply-diagnostics),
-appliquer en mode shadow les correctifs proposés par l'agent Diagnostic
-(reports/<parent>/diagnostics.json) en RÉUTILISANT les fonctions
-existantes de correction du POM parent (étape 2 du job xray) et de
-contrôle du parent (étape 3, mvn -B verify). Aucun commit, aucune MR.
-</objectif>
-
-<regles>
-- Commence par identifier et me lister les fonctions existantes qui :
-  montent une dépendance directe, surchargent une propriété du BOM,
-  épinglent dans dependencyManagement, appliquent la liste sensible et
-  le blocage des majeures, lancent mvn -B verify du parent.
-  Aucune réécriture : réutilisation uniquement.
-- Activation par parent dans parents.json :
-  "remediation": {"apply": "off" | "shadow"}, absent = "off".
-- Pour chaque diagnostic de diagnostics.json, appliquer SEULEMENT si :
-  sha du fichier = sha vérifié ; correctif_propose non null ;
-  confiance MOYENNE ou HAUTE ; preuves_rejetees = 0 ; correctif_rejete
-  absent ; majeure = false ; librairie hors liste sensible (fonction
-  existante). Sinon statut REFUSE avec TOUS les motifs.
-- Correspondance action → levier existant :
-  MONTER_DEPENDANCE_DIRECTE, SURCHARGER_PROPRIETE_BOM,
-  EPINGLER_DEPENDENCY_MANAGEMENT. Levier qui ne trouve pas où
-  appliquer → statut LEVIER_INTROUVABLE (compté : c'est la mesure qui
-  décidera d'un futur agent Correcteur).
-- Application sur une COPIE de travail du POM parent (dossier
-  temporaire) ; le POM du dépôt n'est jamais modifié.
-- Puis mvn -B verify sur la copie (fonction existante, settings.xml
-  temporaire) → APPLIQUE_SHADOW ou VERIFY_KO.
-- Sortie reports/<parent>/remediation/<microservice>/ : pom.diff
-  (diff unifié avec difflib) et result.json {schema_version, parent,
-  sha, pipeline_id, job_id, microservice, statut, motifs[], action,
-  group_id, artifact_id, version, levier}. Écriture atomique.
-- Synthèse dans le log (section repliable existante) : nombre de
-  APPLIQUE_SHADOW, REFUSE, LEVIER_INTROUVABLE, VERIFY_KO.
-</regles>
-
-<contraintes>
-- Python 3, bibliothèque standard uniquement ; aucun secret ; jamais
-  de git commit/push ni d'appel à l'API GitLab dans ce ticket.
-- diagnostics.json absent ou JSON invalide → log INFO / ERREUR, sans
-  impact sur le reste du job.
-- Tests unittest (scripts/tests) : chaque motif de refus ; chaque
-  action → bon levier ; LEVIER_INTROUVABLE ; VERIFY_KO (mvn simulé) ;
-  POM d'origine inchangé (hash) ; parent en "off" → rien ; sha
-  différent → REFUSE.
-- Tests existants verts ; aucun commit automatique.
-</contraintes>
-
-<format>
-1. La liste des fonctions existantes réutilisées, puis le plan en
-   6 points maximum. Attends ma validation.
-2. Diff fichier par fichier, sans l'appliquer.
-3. Commande des tests et exemple de result.json pour le scénario
-   convergence.
-</format>
+Plan validé avec ces corrections :
+1. Pas d'intégration dans run_for_parent : diagnostics.json n'existe
+   qu'après le job xray. Point d'entrée séparé
+   `python -m secupdate.remediation --parent <nom>` (lancé plus tard
+   par un job dédié) ; ci_section conservé dans ce point d'entrée.
+2. Avant d'appliquer : le parent copié doit être au SHA de
+   diagnostics.json (git rev-parse HEAD) ; sinon REFUSE, motif
+   « checkout différent du SHA analysé ».
+3. Ne jamais se fier aux champs de l'IA pour la sécurité : recalculer
+   avec les fonctions existantes du bot la montée majeure, la version
+   proposée > version actuelle, et is_sensitive ; les champs de l'IA
+   ne servent qu'à l'affichage.
+4. Copie sans .git ni target/, dans un dossier temporaire supprimé en
+   fin d'exécution (finally).
+5. parents.json : bloc unique
+   "remediation": {"diagnostic": "off", "apply": "off"}, absent = off.
+6. result.json : ajouter pipeline_id et job_id (CI_PIPELINE_ID,
+   CI_JOB_ID, null en local).
+Ajoute les tests correspondants (checkout ≠ SHA → REFUSE ; majeure
+recalculée même si l'IA dit false ; dossier temporaire supprimé),
+puis montre-moi le diff fichier par fichier sans l'appliquer.
