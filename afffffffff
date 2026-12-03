@@ -1,88 +1,57 @@
 <objectif>
-Dans remediation-agents (branche feat/correction-policy), ajouter
-CorrectionPolicy : une décision déterministe, sans IA, qui transforme
-les Diagnostic produits par l'analyse en
-REPORTS_DIR/<parent>/corrections.json, le contrat que secupdate
-(Python) utilisera pour appliquer les correctifs sur le POM parent.
+Dans renovate-pay (scripts/secupdate, branche feat/apply-diagnostics),
+appliquer en mode shadow les correctifs proposés par l'agent Diagnostic
+(reports/<parent>/diagnostics.json) en RÉUTILISANT les fonctions
+existantes de correction du POM parent (étape 2 du job xray) et de
+contrôle du parent (étape 3, mvn -B verify). Aucun commit, aucune MR.
 </objectif>
 
 <regles>
-Librairies sensibles
-- Fichier lu depuis la variable SENSITIVE_LIBS_FILE, au format de
-  renovate-pay : {"_comment": "...", "patterns": ["groupId:artifactId", ...]}.
-  Ignorer les clés commençant par « _ ».
-- Ajouts propres au parent : variable SENSITIVE_LIBS_EXTRA (motifs
-  séparés par des virgules, transmis par le pipeline depuis
-  parents.json), facultative.
-- Comparaison : chaque motif est comparé à la chaîne
-  « group_id:artifact_id » du correctif.
-- Sémantique identique à fnmatch.fnmatchcase de Python : « * » =
-  n'importe quelle suite de caractères (y compris « . » et « : »),
-  « ? » = un caractère, sensible à la casse ; tous les autres
-  caractères sont littéraux (échappés avec Pattern.quote). Motifs
-  compilés une seule fois au chargement.
-- SENSITIVE_LIBS_FILE absente, fichier illisible ou JSON invalide →
-  toutes les corrections REFUSEES, motif « liste sensible
-  indisponible ». Liste « patterns » vide → valide, mais log WARN
-  « aucune librairie sensible configurée ».
-
-Décision (par Diagnostic)
-- Diagnostic sans correctif_propose → aucune entrée dans
-  corrections.json.
-- APPLIQUER seulement si toutes les règles passent :
-  1. confiance MOYENNE ou HAUTE ;
-  2. preuves_rejetees = 0 ;
-  3. correctif_rejete absent ;
-  4. majeure = false ;
-  5. group_id:artifact_id hors liste sensible (globale + ajouts du parent).
-- Sinon REFUSEE avec la liste de TOUS les motifs non respectés
-  (motifs courts et stables, ex. « confiance insuffisante »,
-  « preuves rejetées », « montée majeure », « librairie sensible :
-  <motif> »).
-
-Sortie
-- REPORTS_DIR/<parent>/corrections.json :
-  {schema_version: 1, parent, sha, mode, generated_at,
-   corrections: [{microservice, decision, motifs[], action, group_id,
-                  artifact_id, version, propriete}]}
-- Triées par microservice, snake_case, écriture atomique (fichier
-  temporaire puis ATOMIC_MOVE).
-- Écrit dans tous les modes sauf OFF ; aucun appel réseau.
-- Log INFO de synthèse : nombre d'APPLIQUER et de REFUSEES.
+- Commence par identifier et me lister les fonctions existantes qui :
+  montent une dépendance directe, surchargent une propriété du BOM,
+  épinglent dans dependencyManagement, appliquent la liste sensible et
+  le blocage des majeures, lancent mvn -B verify du parent.
+  Aucune réécriture : réutilisation uniquement.
+- Activation par parent dans parents.json :
+  "remediation": {"apply": "off" | "shadow"}, absent = "off".
+- Pour chaque diagnostic de diagnostics.json, appliquer SEULEMENT si :
+  sha du fichier = sha vérifié ; correctif_propose non null ;
+  confiance MOYENNE ou HAUTE ; preuves_rejetees = 0 ; correctif_rejete
+  absent ; majeure = false ; librairie hors liste sensible (fonction
+  existante). Sinon statut REFUSE avec TOUS les motifs.
+- Correspondance action → levier existant :
+  MONTER_DEPENDANCE_DIRECTE, SURCHARGER_PROPRIETE_BOM,
+  EPINGLER_DEPENDENCY_MANAGEMENT. Levier qui ne trouve pas où
+  appliquer → statut LEVIER_INTROUVABLE (compté : c'est la mesure qui
+  décidera d'un futur agent Correcteur).
+- Application sur une COPIE de travail du POM parent (dossier
+  temporaire) ; le POM du dépôt n'est jamais modifié.
+- Puis mvn -B verify sur la copie (fonction existante, settings.xml
+  temporaire) → APPLIQUE_SHADOW ou VERIFY_KO.
+- Sortie reports/<parent>/remediation/<microservice>/ : pom.diff
+  (diff unifié avec difflib) et result.json {schema_version, parent,
+  sha, pipeline_id, job_id, microservice, statut, motifs[], action,
+  group_id, artifact_id, version, levier}. Écriture atomique.
+- Synthèse dans le log (section repliable existante) : nombre de
+  APPLIQUE_SHADOW, REFUSE, LEVIER_INTROUVABLE, VERIFY_KO.
 </regles>
 
 <contraintes>
-- CorrectionPolicy et SensitiveLibs : classes pures du domaine (aucune
-  dépendance à Spring) ; chargement du fichier dans l'infrastructure ;
-  branchement dans DiagnosticService après l'analyse.
-- Aucune nouvelle dépendance ; Jackson 3 ; aucun secret ; aucune
-  donnée réelle dans les tests.
-- Tests JUnit 5 :
-  - décision : un APPLIQUER ; un REFUSEE par règle (1 à 5) ; plusieurs
-    motifs cumulés ; diagnostic sans correctif → pas d'entrée ; ordre
-    déterministe ;
-  - jokers :
-    « org.springframework.boot:* » bloque org.springframework.boot:spring-boot-starter ;
-    « org.springframework:* » ne bloque PAS org.springframework.security:spring-security-core ;
-    « com.fasterxml.jackson.*:* » bloque com.fasterxml.jackson.core:jackson-databind ;
-    « tools.jackson.*:* » bloque tools.jackson.core:jackson-databind ;
-    « org.postgresql:postgresql » ne bloque PAS org.postgresql:r2dbc-postgresql ;
-    « io.netty:* » ne bloque PAS IO.NETTY:netty-all (casse) ;
-    org.apache.commons:commons-text absent de la liste → APPLIQUER ;
-  - configuration : fichier absent → tout REFUSEE ; JSON invalide →
-    tout REFUSEE ; liste vide → WARN ; SENSITIVE_LIBS_EXTRA ajouté
-    à la liste globale.
-- Banc de scénarios : ajouter la décision attendue dans expected.json
-  (convergence et cve-persistante → APPLIQUER ; compilation → aucune
-  entrée) et l'afficher dans scenario-report.md.
+- Python 3, bibliothèque standard uniquement ; aucun secret ; jamais
+  de git commit/push ni d'appel à l'API GitLab dans ce ticket.
+- diagnostics.json absent ou JSON invalide → log INFO / ERREUR, sans
+  impact sur le reste du job.
+- Tests unittest (scripts/tests) : chaque motif de refus ; chaque
+  action → bon levier ; LEVIER_INTROUVABLE ; VERIFY_KO (mvn simulé) ;
+  POM d'origine inchangé (hash) ; parent en "off" → rien ; sha
+  différent → REFUSE.
 - Tests existants verts ; aucun commit automatique.
 </contraintes>
 
 <format>
-1. Plan en 6 points maximum, avec la liste des fichiers. Attends ma
-   validation.
-2. Diff fichier par fichier (domaine, infrastructure, service, tests),
-   sans l'appliquer.
-3. Commande mvn -B verify et exemple de corrections.json pour le
-   scénario convergence.
+1. La liste des fonctions existantes réutilisées, puis le plan en
+   6 points maximum. Attends ma validation.
+2. Diff fichier par fichier, sans l'appliquer.
+3. Commande des tests et exemple de result.json pour le scénario
+   convergence.
 </format>
