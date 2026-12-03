@@ -1,75 +1,49 @@
 <objectif>
-1. Rendre le graphe du pipeline GitLab de renovate-pay lisible : stages explicites,
-   job de tests unitaires séparé avec rapport JUnit, un job xray_security_update
-   par parent (parallel:matrix), dépendances visibles.
-2. Corriger la règle de déclenchement de la vérification : vérifier toute MR dont
-   le SHA de tête n'a pas encore été vérifié (y compris une MR déjà existante).
-3. Rendre le résumé fidèle : n'afficher que des états réellement survenus.
-Aucun autre changement fonctionnel (mêmes correctifs, mêmes MR, mêmes décisions).
+Dans CopilotDiagnosticEngine, remplacer la gestion d'erreurs actuelle
+par un catch général : toute erreur pendant l'analyse Copilot est
+affichée dans le log et recopiée dans l'Analyse de repli. Le job ne
+plante jamais.
 </objectif>
 
 <regles>
-- Analyse d'abord .gitlab-ci.yml, le point d'entrée Python (lecture des parents,
-  traitement multi-parents), le module verification/ et le résumé ci_output.
-- Python 3, bibliothèque standard uniquement.
-- Plan puis diff avant application. Tous les tests existants restent verts.
-- Aucun secret en clair ; ne pas modifier la protection des variables ni des caches.
-- Ne pas découper le job xray en plusieurs stages (scan/fix/verify/publish) :
-  hors périmètre.
+- Un seul try/catch (Exception e) autour de tout l'appel : démarrage
+  du client, création de session, envoi, attente, parsing.
+- Dans le catch :
+  - log.warn("Erreur Copilot pour {} : {} - {}", microservice,
+    e.getClass().getSimpleName(), message, e)
+    → le dernier argument e affiche la stack trace complète ;
+  - Analyse de repli : categorie NON_ANALYSE, confiance BASSE,
+    cause_racine « Erreur Copilot : <Classe> : <message> ».
+- Message = celui de la cause racine (remonter getCause() jusqu'au
+  bout : les CompletableFuture enveloppent l'erreur réelle dans une
+  ExecutionException).
+- InterruptedException : rétablir le drapeau
+  (Thread.currentThread().interrupt()) puis appliquer le repli.
+- L'événement d'erreur de session du SDK est transformé en exception,
+  pour passer par ce même catch. Écouteurs enregistrés AVANT l'envoi
+  du prompt.
+- Réponse vide (aucun texte reçu) : traitée comme une erreur, avec le
+  message « réponse vide (vérifier l'authentification Copilot) ».
 </regles>
 
 <contraintes>
-A. Job unit_tests
-   1. Stage test ; exécute la suite unittest et produit reports/junit.xml via un
-      petit runner JUnit en stdlib (xml.etree).
-   2. artifacts:reports:junit: reports/junit.xml, when: always.
-   3. Le job xray a needs: [unit_tests] et ne relance plus les tests.
-
-B. Un job par parent
-   4. Option CLI / variable PARENT pour ne traiter qu'un parent ; absente = tous
-      les parents (comportement actuel inchangé).
-   5. parallel:matrix avec la liste statique des parents de parents.json ; un test
-      échoue si le YAML et parents.json divergent.
-   6. Chaque job écrit reports/<parent>/summary.md ; un parent en erreur ne fait
-      échouer que son propre job.
-   7. artifacts:expose_as "Resume securite" sur le summary du parent.
-   8. Cache Maven : garder la clé existante ; dépôt local par job si les jobs
-      parallèles risquent de se corrompre.
-
-C. Règle de vérification par SHA
-   9. Remplacer "pas de vérification si la MR n'a pas changé" par : récupérer le
-      SHA de tête de la MR du parent ; si ce SHA n'a pas de commit status
-      "cve-verification" → lancer la vérification ; sinon → "sautée (SHA déjà
-      vérifié)".
-   10. S'applique aussi à une MR existante non modifiée par le run courant.
-   11. Aucune MR pour le parent → "sautée (aucune MR)".
-
-D. Résumé fidèle
-   12. Correctifs : distinguer "nouveaux" (commités par ce run) et "déjà présents
-       dans la MR".
-   13. Verify : "OK (durée)", "KO (durée)" ou "non lancé" (jamais "OK (0.0s)" si
-       aucune commande n'a tourné).
-   14. Vérification : "désactivée", "sautée (raison)", "OK" ou "KO".
-   15. Même contenu en console (couleurs si GITLAB_CI) et en Markdown sans ANSI.
-
-E. Vue du pipeline
-   16. Stages déclarés explicitement dans l'ordre : test, renovate, security.
-   17. needs explicites entre jobs (unit_tests → xray ; renovate_pay → xray
-       seulement si dépendance réelle, sinon pas de needs artificiel) pour que la
-       vue "Job dependencies" de GitLab affiche le flux.
-   18. Noms de jobs lisibles et regroupables : "xray: [<nom du parent>]".
-   19. check_jfrog_cli_image conservé, placé dans le stage le plus logique
-       sans changer son comportement.
+- Le message d'erreur passe par LogSanitizer avant d'être loggé et
+  écrit dans diagnostics.json (un message d'erreur peut contenir une
+  URL avec identifiants).
+- Ne jamais lire, logguer ni transmettre la valeur de
+  COPILOT_GITHUB_TOKEN.
+- Pas de catch (Throwable) : on ne masque pas les erreurs de la JVM
+  (OutOfMemoryError…).
+- Tests JUnit (passerelle simulée) : exception directe ; exception
+  enveloppée dans une ExecutionException → cause racine affichée ;
+  événement d'erreur de session ; réponse vide ; InterruptedException
+  → drapeau rétabli ; message contenant un secret → masqué.
+- Tests existants verts ; branche feat/copilot-engine ; aucun commit
+  automatique.
 </contraintes>
 
 <format>
-- Diff du .gitlab-ci.yml + modifications Python minimales.
-- Tests unittest :
-  * filtre PARENT, génération JUnit, cohérence YAML / parents.json ;
-  * MR existante sans statut → vérifiée ; SHA déjà vérifié → sautée ;
-    aucune MR → sautée ;
-  * résumé : verify "non lancé", correctifs nouveaux vs déjà présents,
-    chaque état de vérification.
-- Commande de la suite complète et résultat attendu.
-- Branche feature/ci-output, commits atomiques : (A+B+E), puis C, puis D.
+1. Plan en 5 points maximum, attends ma validation.
+2. Diff, sans appliquer.
+3. Commande mvn -B verify.
 </format>
