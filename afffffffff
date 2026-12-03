@@ -1,117 +1,88 @@
 <objectif>
-Dans remediation-agents (branche feat/garde-fous), renforcer le
-contrôle de l'Analyse produite par l'IA sur trois points :
-A. preuves vérifiées dans le log ;
-B. correctif structuré et contrôlable par règles ;
-C. modèle réellement utilisé enregistré.
+Dans remediation-agents (branche feat/correction-policy), ajouter
+CorrectionPolicy : une décision déterministe, sans IA, qui transforme
+les Diagnostic produits par l'analyse en
+REPORTS_DIR/<parent>/corrections.json, le contrat que secupdate
+(Python) utilisera pour appliquer les correctifs sur le POM parent.
 </objectif>
 
 <regles>
-A. Preuves
-- AnalyseResponseParser reçoit le texte exact envoyé à l'IA (faits +
-  log masqué).
-- Chaque preuve doit apparaître mot pour mot dans ce texte (espaces
-  normalisés). Les preuves introuvables sont retirées et comptées dans
-  un nouveau champ « preuves_rejetees » (entier).
-- S'il ne reste aucune preuve alors que la confiance est MOYENNE ou
-  HAUTE : confiance ramenée à BASSE, et cause_racine suffixée de
-  « (preuves non vérifiées) ».
+Librairies sensibles
+- Fichier lu depuis la variable SENSITIVE_LIBS_FILE, au format de
+  renovate-pay : {"_comment": "...", "patterns": ["groupId:artifactId", ...]}.
+  Ignorer les clés commençant par « _ ».
+- Ajouts propres au parent : variable SENSITIVE_LIBS_EXTRA (motifs
+  séparés par des virgules, transmis par le pipeline depuis
+  parents.json), facultative.
+- Comparaison : chaque motif est comparé à la chaîne
+  « group_id:artifact_id » du correctif.
+- Sémantique identique à fnmatch.fnmatchcase de Python : « * » =
+  n'importe quelle suite de caractères (y compris « . » et « : »),
+  « ? » = un caractère, sensible à la casse ; tous les autres
+  caractères sont littéraux (échappés avec Pattern.quote). Motifs
+  compilés une seule fois au chargement.
+- SENSITIVE_LIBS_FILE absente, fichier illisible ou JSON invalide →
+  toutes les corrections REFUSEES, motif « liste sensible
+  indisponible ». Liste « patterns » vide → valide, mais log WARN
+  « aucune librairie sensible configurée ».
 
-B. Correctif structuré
-- correctif_propose devient un objet nullable CorrectifPropose :
-  action (enum MONTER_DEPENDANCE_DIRECTE | SURCHARGER_PROPRIETE_BOM |
-  EPINGLER_DEPENDENCY_MANAGEMENT), group_id, artifact_id, version,
-  propriete (nullable, obligatoire pour SURCHARGER_PROPRIETE_BOM),
-  justification (texte court).
-- Mettre à jour DiagnosticPromptBuilder : schéma JSON exact, valeurs
-  d'action autorisées, consigne « null si le POM du parent ne peut pas
-  corriger le problème ».
-- Règles de rejet dans le parser (correctif mis à null, analyse
-  conservée, motif ajouté dans un champ « correctif_rejete ») :
-  - version inférieure ou égale à version_actuelle (comparateur de
-    versions Maven écrit à la main : nombres, puis qualificatifs) ;
-  - texte contenant <exclusion>, skipTests, -DskipTests, maven.test.skip ;
-  - action inconnue ou coordonnées vides.
-- Montée de version majeure (premier nombre différent) : correctif
-  conservé, mais champ « majeure »: true (c'est le pipeline qui
-  décidera d'une MR draft).
+Décision (par Diagnostic)
+- Diagnostic sans correctif_propose → aucune entrée dans
+  corrections.json.
+- APPLIQUER seulement si toutes les règles passent :
+  1. confiance MOYENNE ou HAUTE ;
+  2. preuves_rejetees = 0 ;
+  3. correctif_rejete absent ;
+  4. majeure = false ;
+  5. group_id:artifact_id hors liste sensible (globale + ajouts du parent).
+- Sinon REFUSEE avec la liste de TOUS les motifs non respectés
+  (motifs courts et stables, ex. « confiance insuffisante »,
+  « preuves rejetées », « montée majeure », « librairie sensible :
+  <motif> »).
 
-C. Modèle
-- Racine de diagnostics.json : « model » = modèle réellement utilisé
-  tel que renvoyé par le SDK (événement ou session) ; si l'information
-  est indisponible, le modèle demandé avec « model_source »:
-  "demande".
+Sortie
+- REPORTS_DIR/<parent>/corrections.json :
+  {schema_version: 1, parent, sha, mode, generated_at,
+   corrections: [{microservice, decision, motifs[], action, group_id,
+                  artifact_id, version, propriete}]}
+- Triées par microservice, snake_case, écriture atomique (fichier
+  temporaire puis ATOMIC_MOVE).
+- Écrit dans tous les modes sauf OFF ; aucun appel réseau.
+- Log INFO de synthèse : nombre d'APPLIQUER et de REFUSEES.
 </regles>
 
 <contraintes>
-- Aucune nouvelle dépendance (pas de maven-artifact) ; Jackson 3 ;
-  snake_case ; les faits restent intouchables par le moteur.
-- Tests JUnit 5 sans réseau :
-  - preuve exacte acceptée ; preuve inventée rejetée et comptée ;
-    toutes inventées → confiance BASSE ;
-  - correctif valide accepté ; version inférieure rejetée ; version
-    égale rejetée ; <exclusion> rejeté ; skipTests rejeté ; action
-    inconnue rejetée ; 3.x → 4.0 marqué majeure ;
-  - comparateur : 1.9 < 1.10.0 ; 1.10.0 = 1.10 ; 2.0.0-RC1 < 2.0.0 ;
-  - SURCHARGER_PROPRIETE_BOM sans propriete rejeté.
+- CorrectionPolicy et SensitiveLibs : classes pures du domaine (aucune
+  dépendance à Spring) ; chargement du fichier dans l'infrastructure ;
+  branchement dans DiagnosticService après l'analyse.
+- Aucune nouvelle dépendance ; Jackson 3 ; aucun secret ; aucune
+  donnée réelle dans les tests.
+- Tests JUnit 5 :
+  - décision : un APPLIQUER ; un REFUSEE par règle (1 à 5) ; plusieurs
+    motifs cumulés ; diagnostic sans correctif → pas d'entrée ; ordre
+    déterministe ;
+  - jokers :
+    « org.springframework.boot:* » bloque org.springframework.boot:spring-boot-starter ;
+    « org.springframework:* » ne bloque PAS org.springframework.security:spring-security-core ;
+    « com.fasterxml.jackson.*:* » bloque com.fasterxml.jackson.core:jackson-databind ;
+    « tools.jackson.*:* » bloque tools.jackson.core:jackson-databind ;
+    « org.postgresql:postgresql » ne bloque PAS org.postgresql:r2dbc-postgresql ;
+    « io.netty:* » ne bloque PAS IO.NETTY:netty-all (casse) ;
+    org.apache.commons:commons-text absent de la liste → APPLIQUER ;
+  - configuration : fichier absent → tout REFUSEE ; JSON invalide →
+    tout REFUSEE ; liste vide → WARN ; SENSITIVE_LIBS_EXTRA ajouté
+    à la liste globale.
+- Banc de scénarios : ajouter la décision attendue dans expected.json
+  (convergence et cve-persistante → APPLIQUER ; compilation → aucune
+  entrée) et l'afficher dans scenario-report.md.
 - Tests existants verts ; aucun commit automatique.
 </contraintes>
 
 <format>
 1. Plan en 6 points maximum, avec la liste des fichiers. Attends ma
    validation.
-2. Diff fichier par fichier (domaine, parser, prompt builder, tests),
+2. Diff fichier par fichier (domaine, infrastructure, service, tests),
    sans l'appliquer.
-3. Commande mvn -B verify et exemple de diagnostics.json attendu.
-</format>
-*****
-
-
-<objectif>
-Créer dans remediation-agents un banc de scénarios de référence pour
-mesurer la qualité de l'agent Diagnostic avec le vrai moteur Copilot.
-</objectif>
-
-<regles>
-- Arborescence src/test/resources/scenarios/<nom>/ avec :
-  verification.json, logs/fraudempa-batch-build.log, expected.json.
-- Trois scénarios (données fictives, fournies ci-dessous par moi) :
-  1. convergence : enforcer DependencyConvergence commons-text
-     1.9/1.10.0 → attendu : categorie DEPENDANCE, correctif
-     EPINGLER_DEPENDENCY_MANAGEMENT org.apache.commons:commons-text
-     1.10.0, confiance >= MOYENNE ;
-  2. compilation : cannot find symbol withLegacyFormat() après
-     legacy-report-lib 3.2.0 → 3.3.0 → attendu : categorie
-     COMPILATION (ou valeur équivalente de l'enum), correctif null ;
-     tout correctif vers 3.2.0 doit être rejeté ;
-  3. cve-persistante : audit OK au build, commons-text 1.9 tirée par
-     legacy-report-lib 3.2.0 → attendu : categorie DEPENDANCE,
-     correctif EPINGLER_DEPENDENCY_MANAGEMENT commons-text 1.10.0,
-     jamais d'exclusion.
-- expected.json : champs comparés uniquement (categorie,
-  correctif.action, correctif.group_id/artifact_id/version, ou
-  correctif null, confiance minimale).
-- Test ScenarioBenchIT : @Tag("live"), exclu par défaut de surefire et
-  failsafe ; lancé seulement avec -Dgroups=live. Pour chaque scénario :
-  copie dans un @TempDir, exécution de DiagnosticService avec le
-  moteur COPILOT, comparaison avec expected.json.
-- Rapport target/scenario-report.md : un tableau scénario / attendu /
-  obtenu / OK-KO, plus les preuves rejetées et les correctifs rejetés.
-- Un écart produit un KO dans le rapport, sans arrêter les autres
-  scénarios ; le test échoue à la fin s'il y a au moins un KO.
-</regles>
-
-<contraintes>
-- mvn -B verify ne doit JAMAIS appeler Copilot : test live exclu par
-  défaut.
-- Aucune donnée réelle, aucun secret ; variables COPILOT_HOME,
-  COPILOT_CLI_PATH et jeton lus depuis l'environnement uniquement.
-- Aucune nouvelle dépendance ; branche feat/scenario-bench ; aucun
-  commit automatique.
-</contraintes>
-
-<format>
-1. Plan + arborescence. Attends ma validation et les fichiers de logs.
-2. Diff fichier par fichier, sans l'appliquer.
-3. Commandes : mvn -B verify (sans IA) et mvn -B verify -Dgroups=live.
+3. Commande mvn -B verify et exemple de corrections.json pour le
+   scénario convergence.
 </format>
