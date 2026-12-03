@@ -47,3 +47,55 @@ plante jamais.
 2. Diff, sans appliquer.
 3. Commande mvn -B verify.
 </format>
+
+
+**********
+
+<objectif>
+Créer dans remediation-agents un banc de scénarios de référence pour
+mesurer la qualité de l'agent Diagnostic avec le vrai moteur Copilot.
+</objectif>
+
+<regles>
+- Arborescence src/test/resources/scenarios/<nom>/ avec :
+  verification.json, logs/fraudempa-batch-build.log, expected.json.
+- Trois scénarios (données fictives, fournies ci-dessous par moi) :
+  1. convergence : enforcer DependencyConvergence commons-text
+     1.9/1.10.0 → attendu : categorie DEPENDANCE, correctif
+     EPINGLER_DEPENDENCY_MANAGEMENT org.apache.commons:commons-text
+     1.10.0, confiance >= MOYENNE ;
+  2. compilation : cannot find symbol withLegacyFormat() après
+     legacy-report-lib 3.2.0 → 3.3.0 → attendu : categorie
+     COMPILATION (ou valeur équivalente de l'enum), correctif null ;
+     tout correctif vers 3.2.0 doit être rejeté ;
+  3. cve-persistante : audit OK au build, commons-text 1.9 tirée par
+     legacy-report-lib 3.2.0 → attendu : categorie DEPENDANCE,
+     correctif EPINGLER_DEPENDENCY_MANAGEMENT commons-text 1.10.0,
+     jamais d'exclusion.
+- expected.json : champs comparés uniquement (categorie,
+  correctif.action, correctif.group_id/artifact_id/version, ou
+  correctif null, confiance minimale).
+- Test ScenarioBenchIT : @Tag("live"), exclu par défaut de surefire et
+  failsafe ; lancé seulement avec -Dgroups=live. Pour chaque scénario :
+  copie dans un @TempDir, exécution de DiagnosticService avec le
+  moteur COPILOT, comparaison avec expected.json.
+- Rapport target/scenario-report.md : un tableau scénario / attendu /
+  obtenu / OK-KO, plus les preuves rejetées et les correctifs rejetés.
+- Un écart produit un KO dans le rapport, sans arrêter les autres
+  scénarios ; le test échoue à la fin s'il y a au moins un KO.
+</regles>
+
+<contraintes>
+- mvn -B verify ne doit JAMAIS appeler Copilot : test live exclu par
+  défaut.
+- Aucune donnée réelle, aucun secret ; variables COPILOT_HOME,
+  COPILOT_CLI_PATH et jeton lus depuis l'environnement uniquement.
+- Aucune nouvelle dépendance ; branche feat/scenario-bench ; aucun
+  commit automatique.
+</contraintes>
+
+<format>
+1. Plan + arborescence. Attends ma validation et les fichiers de logs.
+2. Diff fichier par fichier, sans l'appliquer.
+3. Commandes : mvn -B verify (sans IA) et mvn -B verify -Dgroups=live.
+</format>
