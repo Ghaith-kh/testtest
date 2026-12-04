@@ -1,61 +1,60 @@
 <objectif>
-Tester en local, sur mon clone existant de fraudempa-pom-parent,
-l'étape d'application shadow que tu viens d'implémenter
-(python -m secupdate.remediation --parent fraudempa), puis me faire
-un rapport. Aucune modification durable : ni commit, ni push, ni
-modification du clone.
+Corriger les anomalies trouvées pendant le test local de
+secupdate.remediation (branche feat/apply-diagnostics). Ne rien
+appliquer avant de me montrer le diff.
 </objectif>
 
 <regles>
-0. Demande-moi le chemin de mon clone de fraudempa-pom-parent. Ne
-   suppose rien.
-1. Lance les tests unitaires : python -m unittest discover -s
-   scripts/tests -v. S'il y a un échec, arrête-toi et montre-le-moi.
-2. Relève le SHA du clone : git -C <clone> rev-parse HEAD, et vérifie
-   que git -C <clone> status est propre (sinon arrête-toi).
-3. Crée reports/fraudempa/diagnostics.json (données fictives) avec :
-   le sha du clone ; un diagnostic pour « fraudempa-batch » ; confiance
-   HAUTE ; preuves_rejetees 0 ; correctif_propose {action
-   EPINGLER_DEPENDENCY_MANAGEMENT, group_id org.apache.commons,
-   artifact_id commons-text, version 1.10.0} ; majeure false.
-   Format exact attendu par remediation.py.
-4. Active le parent en shadow SANS modifier parents.json sur disque
-   de façon durable : utilise le mécanisme d'override prévu
-   (parent_override, variable d'environnement ou argument) ; si aucun
-   n'existe, modifie parents.json, puis restaure-le à l'identique à la
-   fin (git diff vide).
-5. Lance l'étape avec le chemin du clone. mvn -B verify a besoin des
-   variables JF_URL, JF_USER, JF_ACCESS_TOKEN et JF_MAVEN_VIRTUAL_REPO :
-   si elles sont absentes de l'environnement, arrête-toi et dis-moi de
-   les définir dans mon terminal. Ne me demande jamais leur valeur et
-   ne les affiche jamais.
-6. Vérifie et rapporte :
-   - reports/fraudempa/remediation/fraudempa-batch/result.json : statut,
-     motifs, levier ;
-   - pom.diff : uniquement commons-text 1.10.0 ;
-   - git -C <clone> status : toujours propre ;
-   - dossier temporaire supprimé.
-7. Tests de garde-fous (relancer l'étape à chaque fois, puis restaurer
-   le fichier de l'étape 3) :
-   a. sha différent → REFUSE ;
-   b. correctif sur tools.jackson.core:jackson-databind → REFUSE
-      (librairie sensible) ;
-   c. version 1.8 (inférieure) → REFUSE ;
-   d. confiance BASSE → REFUSE.
+1. Identifiant du parent
+   - --parent accepte le même identifiant que le reste du bot : le nom
+     court résolu par resolve_parent_filter (ex. fraudempa-pom-parent).
+   - Correspondance exacte : pas de préfixe ni de sous-chaîne ; un nom
+     inconnu ou ambigu → erreur explicite et code de sortie non nul.
+   - Ajouter --parent-dir, optionnel (défaut : work/<slug>/parent),
+     pour les tests sur un clone local.
+
+2. Liste sensible (laissée vide volontairement)
+   - Une liste « patterns » vide est valide : log WARN « aucune
+     librairie sensible configurée », repris dans la synthèse.
+   - Fichier absent, illisible ou JSON invalide → toutes les
+     corrections REFUSE, motif « liste sensible indisponible ».
+   - Ne modifie pas config/sensitive_libs.json.
+
+3. Contrôle de version « fail-safe » (le plus important)
+   - La version actuelle est prise dans les faits du pipeline :
+     remaining_cves[].version pour le group_id:artifact_id du
+     correctif ; à défaut, la version résolue dans le POM du parent.
+     Jamais dans les champs remplis par l'IA.
+   - Version actuelle introuvable → REFUSE, motif « version actuelle
+     introuvable ».
+   - Règle générale : tout contrôle qui ne peut pas être évalué
+     (valeur vide, None, exception) = refus, jamais acceptation.
+
+4. Vérification du parent
+   - Réutiliser exactement la fonction utilisée par l'étape 3 du job
+     xray (mvn + settings.xml temporaire). Montre-moi laquelle.
+   - Aucun cas particulier selon l'environnement (pas de mode
+     « shadow local »).
 </regles>
 
 <contraintes>
-- Aucun git commit, push, checkout, reset ni clean, ni dans renovate-pay
-  ni dans le clone.
-- Aucune modification du code de production pendant ce test ; si tu
-  trouves un bug, décris-le et propose le correctif sans l'appliquer.
-- Aucun secret dans les fichiers, les logs ou le rapport.
-- À la fin : supprime reports/fraudempa/ et vérifie que git status de
-  renovate-pay ne montre que les changements de la branche
-  feat/apply-diagnostics.
+- Python 3, bibliothèque standard uniquement ; aucun secret ; aucun
+  git commit, push, reset ni clean.
+- Tests unittest (scripts/tests/test_remediation.py) :
+  - --parent ambigu ou inconnu → erreur ; --parent exact → OK ;
+    --parent-dir utilisé ;
+  - liste vide → WARN, correction non refusée pour ce motif ;
+    fichier absent ou JSON invalide → REFUSE ;
+  - version actuelle introuvable → REFUSE ;
+  - version 1.8 avec version actuelle 1.9 connue (faits) → REFUSE ;
+  - version 1.10.0 avec 1.9 connue → acceptée ;
+  - une exception dans un contrôle → REFUSE.
+- Tests existants verts.
 </contraintes>
 
 <format>
-Un tableau : cas | statut attendu | statut obtenu | OK/KO. Puis le
-contenu de pom.diff, puis les anomalies trouvées.
+1. Le nom de la fonction de vérification de l'étape 3 réutilisée,
+   puis le plan en 5 points maximum. Attends ma validation.
+2. Diff fichier par fichier, sans l'appliquer.
+3. Commande des tests et résultat attendu.
 </format>
