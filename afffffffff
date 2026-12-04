@@ -1,78 +1,119 @@
 <objectif>
-Dans renovate-pay (scripts/secupdate, branche feat/verification-json),
-faire écrire par l'étape de vérification existante (étape 5 : build
-des enfants + re-audit Xray) un fichier structuré
-reports/<parent>/verification.json, consommé par remediation-agents
-(Java), ainsi que les logs de build des enfants en échec. Ne pas
-réécrire la vérification : ajouter uniquement ces sorties.
+Sur la branche feat/e2e-remediation, vérifier en local que les
+fichiers produits par les deux fonctions fusionnées sont compatibles
+entre eux et avec remediation-agents (Java). Aucun commit.
 </objectif>
 
 <regles>
-- Commence par identifier et me lister les fonctions qui produisent
-  le résultat de vérification par enfant (build et re-audit), et
-  réutilise leurs données : aucun nouveau scan, aucun nouveau build.
-- Dossier : reports/<slug>/ où <slug> est le nom court du parent
-  résolu par le bot (ex. fraudempa-pom-parent), le même que
-  `python -m secupdate.remediation --parent` et que PARENT côté Java.
-- Logs : la sortie du mvn -B verify de chaque enfant en échec est
-  écrite dans reports/<slug>/logs/<enfant>-build.log (les 2 000
-  dernières lignes maximum). build_log = chemin relatif à
-  reports/<slug>/.
-- Format exact (clés en snake_case) :
-  {
-    "schema_version": 1,
-    "parent": "<chemin complet GitLab du parent>",
-    "parent_short_name": "<slug>",
-    "sha": "<SHA vérifié>",
-    "pipeline_id": "<CI_PIPELINE_ID ou null>",
-    "job_id": "<CI_JOB_ID ou null>",
-    "project": "<CI_PROJECT_PATH ou null>",
-    "generated_at": "<ISO 8601 UTC, à la seconde>",
-    "status": "ok" | "ko",
-    "children": [
-      {
-        "name": "<nom du microservice>",
-        "project_path": "<chemin GitLab>",
-        "status": "ok" | "ko" | "skipped",
-        "failed_phase": null | "build" | "audit",
-        "build_log": "<logs/<enfant>-build.log> ou null",
-        "remaining_cves": [
-          {"id": "...", "package": "groupId:artifactId",
-           "version": "...", "severity": "..."}
-        ]
-      }
-    ]
-  }
-- status global « ko » si au moins un enfant est « ko ».
-- Enfants triés par nom, CVE triées par id : sortie déterministe.
-- Au début de l'étape : vider reports/<slug>/logs/ et supprimer un
-  ancien verification.json (le répertoire de build est persistant).
-- Écriture atomique (fichier temporaire puis os.replace).
-- summary.md, la note de MR et le statut cve-verification restent
-  strictement identiques.
+1. Ajouter un test d'intégration unittest
+   (scripts/tests/test_contrat_remediation.py) qui :
+   - appelle la fonction d'écriture de verification.json avec des
+     résultats fictifs (1 enfant ko en build avec log, 1 ok) ;
+   - vérifie le dossier reports/<slug>/ avec slug = nom court du
+     parent (le même que celui attendu par secupdate.remediation) ;
+   - vérifie que secupdate.remediation retrouve la version actuelle
+     dans ce verification.json (remaining_cves) ;
+   - vérifie que le chemin build_log existe et reste dans
+     reports/<slug>/.
+2. Générer avec ce même code un verification.json fictif dans
+   C:\SandBox\e2e\reports\fraudempa-pom-parent\ (sha = HEAD de mon
+   clone C:\SandBox\vop\fraudempa-pom-parent).
+3. Me donner la commande pour lancer remediation-agents en local sur
+   ce fichier avec REMEDIATION_ENGINE=NOOP, REMEDIATION_MODE=SHADOW,
+   PARENT=fraudempa-pom-parent, REPORTS_DIR=C:\SandBox\e2e\reports
+   (je la lance moi-même dans IntelliJ).
+4. Signaler tout écart de format entre verification.json (Python) et
+   les records Java (VerificationResult, ChildResult, RemainingCve) :
+   noms de champs, types, valeurs null, ordre.
 </regles>
 
 <contraintes>
-- Python 3, bibliothèque standard uniquement ; aucun secret, aucune
-  URL contenant un identifiant ; ne jamais copier le settings.xml
-  temporaire ni son contenu dans reports/.
-- Échec d'écriture → log ERREUR, sans impact sur la vérification ni
-  sur la MR.
-- Vérifier que reports/ figure dans les artifacts du job de
-  vérification ; sinon, proposer uniquement cet ajout dans
-  .gitlab-ci.yml.
-- Tests unittest (scripts/tests) : tous ok ; 1 enfant ko en build
-  (log écrit, build_log renseigné) ; 1 enfant ko en audit avec CVE
-  restantes ; enfant skipped ; ordre déterministe ; log tronqué à
-  2 000 lignes ; anciens fichiers supprimés ; échec d'écriture sans
-  impact ; variables CI absentes → null.
-- Tests existants verts ; aucun commit automatique.
+- Aucun commit ni push ; aucun secret ; bibliothèque standard.
+- Ne modifier ni le code de production ni le dépôt Java : décrire
+  les écarts et proposer les corrections sans les appliquer.
 </contraintes>
 
 <format>
-1. Les fonctions identifiées, puis le plan en 5 points maximum.
-   Attends ma validation.
-2. Diff fichier par fichier, sans l'appliquer.
-3. Commande des tests et exemple de verification.json pour
-   fraudempa-pom-parent.
+Tableau des vérifications (OK/KO), puis les écarts trouvés, puis la
+commande de l'étape 3.
+</format>
+
+
+
+
+
+
+
+
+
+<objectif>
+Ajouter au .gitlab-ci.yml de renovate-pay (branche
+feat/e2e-remediation) un job manuel de test de bout en bout
+« remediation_e2e » qui enchaîne : verification.json → agent
+Diagnostic Java (remediation-agents) → application shadow Python
+(secupdate.remediation), sur le parent fraudempa-pom-parent.
+</objectif>
+
+<regles>
+Déclenchement
+- Stage existant « security » ; when: manual ; allow_failure: true ;
+  rules : seulement si $E2E_REMEDIATION == "true" ; sinon when: never.
+- resource_group: remediation-fraudempa-pom-parent.
+- Variable E2E_SOURCE : "scenario" (défaut) ou "pipeline".
+
+Variables du job
+- PARENT=fraudempa-pom-parent, REPORTS_DIR=$CI_PROJECT_DIR/reports,
+  REMEDIATION_MODE=SHADOW, REMEDIATION_ENGINE=COPILOT,
+  COPILOT_HOME=$CI_PROJECT_DIR/.copilot-home,
+  COPILOT_CLI_VERSION=1.0.117, NPM_PREFIX=$CI_PROJECT_DIR/.copilot-cli,
+  REMEDIATION_AGENTS_REF (branche de remediation-agents à tester).
+
+Script (sections ci_section repliables, une par étape)
+1. Nettoyage : rm -rf reports/$PARENT work/$PARENT .copilot-home.
+2. Copilot CLI : installation npm en version figée (comme le job
+   copilot_smoke_test), PATH, COPILOT_CLI_PATH ; contrôle de présence
+   de COPILOT_GITHUB_TOKEN sans jamais l'afficher.
+3. jf : réutiliser le mécanisme existant (JF_BIN_URL) ; settings.xml
+   temporaire comme les autres jobs.
+4. remediation-agents : git clone (CI_JOB_TOKEN) de
+   lcl/pay/common/remediation-agents à $REMEDIATION_AGENTS_REF, puis
+   mvn -B -DskipTests package avec le settings.xml temporaire.
+   (Temporaire : plus tard, jar releasé via Alfred.)
+5. Parent : clone de fraudempa-pom-parent avec la fonction existante
+   du bot (même branche que la MR du bot) ; noter le SHA (HEAD).
+6. Source des données :
+   - scenario : copier le scénario « convergence » du banc
+     (verification.json + logs/) dans reports/$PARENT/ et remplacer
+     « sha » par le SHA du parent cloné (python -c avec json) ;
+   - pipeline : needs: xray [fraudempa-pom-parent] avec artifacts ;
+     utiliser son reports/$PARENT/verification.json tel quel.
+7. Diagnostic : java -jar remediation-agents.jar avec
+   CI_COMMIT_SHA = sha de verification.json.
+8. Application : PARENTS_CONFIG temporaire avec
+   "remediation": {"diagnostic": "shadow", "apply": "shadow"} pour ce
+   parent ; python -m secupdate.remediation --parent $PARENT
+   --parent-dir work/$PARENT/parent.
+9. Résumé : afficher les statuts de result.json et le contenu de
+   pom.diff.
+
+after_script : supprimer .copilot-home, .copilot-cli, le settings.xml
+temporaire et work/$PARENT.
+artifacts (when: always, expire_in: 7 days) : reports/$PARENT/
+(verification.json, diagnostics.json, prompts/, responses/,
+remediation/).
+</regles>
+
+<contraintes>
+- Aucun commit, push, MR ni appel en écriture à l'API GitLab.
+- Aucun secret affiché (pas de set -x, pas d'echo des variables
+  JF_* ni COPILOT_GITHUB_TOKEN) ; settings.xml jamais dans les
+  artifacts.
+- Ne modifier aucun autre job du .gitlab-ci.yml.
+- Le job ne s'exécute jamais sans E2E_REMEDIATION="true".
+</contraintes>
+
+<format>
+1. Plan en 6 points maximum, puis attends ma validation.
+2. Le job complet, puis le diff du .gitlab-ci.yml.
+3. Comment le lancer et ce que je dois vérifier dans les artifacts.
 </format>
