@@ -1,17 +1,78 @@
-Corrections sur l'application shadow, diff avant application :
-1. Préserver le fichier à l'identique hors modification voulue :
-   mêmes fins de ligne (CRLF/LF détectées dans l'original), même
-   encodage, mêmes espaces. Test : un POM en CRLF modifié ne produit
-   dans pom.diff que les lignes ajoutées ou changées (aucune paire
-   « - X / + X » identique).
-2. EPINGLER_DEPENDENCY_MANAGEMENT insère correctement dans
-   <dependencyManagement> : ne rien changer au code, mais ajouter un
-   test qui l'impose (ajout présent dans dependencyManagement, absent
-   de <dependencies> du projet ; bloc dependencyManagement absent →
-   LEVIER_INTROUVABLE).
-3. Marqueur : remplacer « shadow-remediation » par le marqueur déjà
-   utilisé par secupdate pour ses modifications, enrichi de l'id de
-   la CVE si disponible. Montre-moi d'abord le marqueur existant.
-4. Test 7b : mettre à jour l'attente (liste sensible vide → refus pour
-   version inférieure, pas pour librairie sensible).
-Tests existants verts.
+<objectif>
+Dans renovate-pay (scripts/secupdate, branche feat/verification-json),
+faire écrire par l'étape de vérification existante (étape 5 : build
+des enfants + re-audit Xray) un fichier structuré
+reports/<parent>/verification.json, consommé par remediation-agents
+(Java), ainsi que les logs de build des enfants en échec. Ne pas
+réécrire la vérification : ajouter uniquement ces sorties.
+</objectif>
+
+<regles>
+- Commence par identifier et me lister les fonctions qui produisent
+  le résultat de vérification par enfant (build et re-audit), et
+  réutilise leurs données : aucun nouveau scan, aucun nouveau build.
+- Dossier : reports/<slug>/ où <slug> est le nom court du parent
+  résolu par le bot (ex. fraudempa-pom-parent), le même que
+  `python -m secupdate.remediation --parent` et que PARENT côté Java.
+- Logs : la sortie du mvn -B verify de chaque enfant en échec est
+  écrite dans reports/<slug>/logs/<enfant>-build.log (les 2 000
+  dernières lignes maximum). build_log = chemin relatif à
+  reports/<slug>/.
+- Format exact (clés en snake_case) :
+  {
+    "schema_version": 1,
+    "parent": "<chemin complet GitLab du parent>",
+    "parent_short_name": "<slug>",
+    "sha": "<SHA vérifié>",
+    "pipeline_id": "<CI_PIPELINE_ID ou null>",
+    "job_id": "<CI_JOB_ID ou null>",
+    "project": "<CI_PROJECT_PATH ou null>",
+    "generated_at": "<ISO 8601 UTC, à la seconde>",
+    "status": "ok" | "ko",
+    "children": [
+      {
+        "name": "<nom du microservice>",
+        "project_path": "<chemin GitLab>",
+        "status": "ok" | "ko" | "skipped",
+        "failed_phase": null | "build" | "audit",
+        "build_log": "<logs/<enfant>-build.log> ou null",
+        "remaining_cves": [
+          {"id": "...", "package": "groupId:artifactId",
+           "version": "...", "severity": "..."}
+        ]
+      }
+    ]
+  }
+- status global « ko » si au moins un enfant est « ko ».
+- Enfants triés par nom, CVE triées par id : sortie déterministe.
+- Au début de l'étape : vider reports/<slug>/logs/ et supprimer un
+  ancien verification.json (le répertoire de build est persistant).
+- Écriture atomique (fichier temporaire puis os.replace).
+- summary.md, la note de MR et le statut cve-verification restent
+  strictement identiques.
+</regles>
+
+<contraintes>
+- Python 3, bibliothèque standard uniquement ; aucun secret, aucune
+  URL contenant un identifiant ; ne jamais copier le settings.xml
+  temporaire ni son contenu dans reports/.
+- Échec d'écriture → log ERREUR, sans impact sur la vérification ni
+  sur la MR.
+- Vérifier que reports/ figure dans les artifacts du job de
+  vérification ; sinon, proposer uniquement cet ajout dans
+  .gitlab-ci.yml.
+- Tests unittest (scripts/tests) : tous ok ; 1 enfant ko en build
+  (log écrit, build_log renseigné) ; 1 enfant ko en audit avec CVE
+  restantes ; enfant skipped ; ordre déterministe ; log tronqué à
+  2 000 lignes ; anciens fichiers supprimés ; échec d'écriture sans
+  impact ; variables CI absentes → null.
+- Tests existants verts ; aucun commit automatique.
+</contraintes>
+
+<format>
+1. Les fonctions identifiées, puis le plan en 5 points maximum.
+   Attends ma validation.
+2. Diff fichier par fichier, sans l'appliquer.
+3. Commande des tests et exemple de verification.json pour
+   fraudempa-pom-parent.
+</format>
