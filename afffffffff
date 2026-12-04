@@ -1,4 +1,17 @@
-Plan validé. Ajoute un test documentant la limite : dépendance
-transitive absente du POM et absente de remaining_cves → REFUSE
-« version actuelle introuvable ». Montre-moi le diff fichier par
-fichier, sans l'appliquer.
+Corrections sur l'application shadow, diff avant application :
+1. Préserver le fichier à l'identique hors modification voulue :
+   mêmes fins de ligne (CRLF/LF détectées dans l'original), même
+   encodage, mêmes espaces. Test : un POM en CRLF modifié ne produit
+   dans pom.diff que les lignes ajoutées ou changées (aucune paire
+   « - X / + X » identique).
+2. EPINGLER_DEPENDENCY_MANAGEMENT insère correctement dans
+   <dependencyManagement> : ne rien changer au code, mais ajouter un
+   test qui l'impose (ajout présent dans dependencyManagement, absent
+   de <dependencies> du projet ; bloc dependencyManagement absent →
+   LEVIER_INTROUVABLE).
+3. Marqueur : remplacer « shadow-remediation » par le marqueur déjà
+   utilisé par secupdate pour ses modifications, enrichi de l'id de
+   la CVE si disponible. Montre-moi d'abord le marqueur existant.
+4. Test 7b : mettre à jour l'attente (liste sensible vide → refus pour
+   version inférieure, pas pour librairie sensible).
+Tests existants verts.
