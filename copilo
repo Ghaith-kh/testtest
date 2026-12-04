@@ -1,15 +1,15 @@
-Dans SdkCopilotGateway : passer explicitement le jeton au SDK, car en
-mode EMPTY le CLI ne lit pas l'environnement.
-- Lire COPILOT_GITHUB_TOKEN dans l'environnement ; absent ou vide →
-  erreur explicite « COPILOT_GITHUB_TOKEN absent » (Analyse de repli),
-  sans appel au SDK.
-- Le transmettre via l'option prévue par le SDK (setGitHubToken sur
-  la configuration de session, ou l'équivalent sur les options du
-  client : vérifie l'API exacte dans le jar).
-- Ne jamais logguer, écrire dans prompts/ ou responses/, ni inclure
-  dans une exception le jeton ; LogSanitizer doit le masquer s'il
-  apparaissait.
-- Tests : jeton absent → repli sans appel ; jeton présent → transmis
-  à la passerelle simulée ; jeton jamais présent dans les logs ni
-  les fichiers produits.
-Montre-moi le diff sans l'appliquer.
+Dans SdkCopilotGateway (SDK com.microsoft:copilot-sdk 2.0.x) :
+1. Après client.start(), lister les modèles disponibles pour le
+   compte (méthode du client prévue par le SDK, ex. listModels :
+   vérifie le nom exact dans la Javadoc) et logguer en INFO
+   uniquement leurs identifiants.
+2. Passer REMEDIATION_MODEL à CreateSessionOptions.setModel(...).
+   Si REMEDIATION_MODEL est vide : ne pas laisser le défaut implicite,
+   mais échouer avec « REMEDIATION_MODEL obligatoire avec le moteur
+   COPILOT » (Analyse de repli). Si la valeur n'est pas dans la liste
+   des modèles : repli avec motif « modèle indisponible : <id> ».
+3. Renseigner "model" dans diagnostics.json avec le modèle utilisé.
+4. Transmettre aussi le jeton au niveau client ET session
+   (ClientGitHubOptions / SessionGitHubOptions), lu depuis
+   COPILOT_GITHUB_TOKEN, jamais loggué.
+Tests avec la passerelle simulée. Montre-moi le diff sans l'appliquer.
