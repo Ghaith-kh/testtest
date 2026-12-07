@@ -1,16 +1,14 @@
-Deux corrections au plan :
-1. Doublons de fix_key : pas COMMIT_REFUSE. Nouvelle décision
-   "COUVERT" (motif "même correctif que <enfant retenu>",
-   champ "covered_by", même attempt et fix_key). Compteur séparé
-   PRET_A_COMMITER / COUVERT / COMMIT_REFUSE dans le log et
-   summary.md. Test 8 : 1 PRET_A_COMMITER + 1 COUVERT.
-2. Sélection : parcourir les APPLIQUE_SHADOW triés par nom d'enfant
-   et retenir le PREMIER qui passe decide_commit (pas seulement le
-   1er de la liste). Ceux évalués avant et refusés gardent leur motif
-   propre (ex. "correctif déjà tenté") ; les fix_key différentes
-   après le retenu → COMMIT_REFUSE "un seul correctif par essai".
-   Exception : "MR modifiée depuis l'analyse", "essais épuisés" et
-   les erreurs de lecture git s'appliquent à tous (on s'arrête).
-   Test ajouté : A propose un fix déjà tenté, B un fix nouveau →
-   A COMMIT_REFUSE "correctif déjà tenté", B PRET_A_COMMITER.
-Le reste du plan est validé. Montre le diff avant application.
+Corrige le point « À savoir » : en mode commit, les result.json des
+APPLIQUE_SHADOW doivent TOUJOURS être écrits.
+- Entoure l'évaluation des garde-fous d'un try/except/finally :
+  une exception inattendue → tous les candidats pas encore décidés
+  reçoivent COMMIT_REFUSE avec le motif "erreur inattendue : <type>"
+  (sans message ni trace sensible), puis l'écriture des result.json se
+  fait dans le finally.
+- Une erreur d'écriture d'un result.json n'empêche pas l'écriture des
+  autres (WARN par fichier).
+- Test : decide_commit simulé (mock) qui lève RuntimeError → chaque
+  APPLIQUE_SHADOW a son result.json, avec un bloc commit COMMIT_REFUSE
+  dont le motif est "erreur inattendue : RuntimeError".
+- Aucun autre changement. Travaille dans la copie de travail, montre
+  le diff, attends ma validation.
