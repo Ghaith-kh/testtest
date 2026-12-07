@@ -1,14 +1,14 @@
-Corrige le point « À savoir » : en mode commit, les result.json des
-APPLIQUE_SHADOW doivent TOUJOURS être écrits.
-- Entoure l'évaluation des garde-fous d'un try/except/finally :
-  une exception inattendue → tous les candidats pas encore décidés
-  reçoivent COMMIT_REFUSE avec le motif "erreur inattendue : <type>"
-  (sans message ni trace sensible), puis l'écriture des result.json se
-  fait dans le finally.
-- Une erreur d'écriture d'un result.json n'empêche pas l'écriture des
-  autres (WARN par fichier).
-- Test : decide_commit simulé (mock) qui lève RuntimeError → chaque
-  APPLIQUE_SHADOW a son result.json, avec un bloc commit COMMIT_REFUSE
-  dont le motif est "erreur inattendue : RuntimeError".
-- Aucun autre changement. Travaille dans la copie de travail, montre
-  le diff, attends ma validation.
+Deux retouches au diff, rien d'autre :
+1. _flush_commit_results : tout le corps de la boucle par ligne
+   (construction du bloc, compteur, écriture) dans le try/except,
+   WARN par ligne ; la fonction ne doit jamais lever (sinon elle
+   masque l'exception d'origine dans le finally).
+2. Le log de synthèse et summary.md sont produits APRÈS
+   _flush_commit_results, dans le même finally (avant rmtree),
+   fail-safe (WARN).
+Tests : (a) _commit_block qui lève sur la 1re ligne → la 2e ligne
+est quand même écrite ; (b) exception dans la boucle principale →
+summary.md existe, avec des compteurs cohérents avec les
+result.json écrits, et l'exception d'origine est bien re-levée
+(assertRaises sur le type d'origine).
+Montre le diff, attends ma validation.
