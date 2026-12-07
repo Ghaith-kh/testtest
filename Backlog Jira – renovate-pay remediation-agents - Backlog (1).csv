@@ -1,0 +1,38 @@
+﻿N°,Titre,Description,Type,Statut,Étape,Epic,Dépend de,DCP dans ce ticket ?,Epic Name
+E1,[renovate-pay] Bot de remédiation automatique des CVE Maven,"Objectif : corriger automatiquement les vulnérabilités (CVE) des microservices Paiements, du scan Xray jusqu'à la MR vérifiée, sans intervention manuelle quand le risque est faible.
+Principes : le pipeline décide, l'IA explique et propose ; toute correction est re-vérifiée par un build réel ; tout nouveau comportement est désactivé par défaut et activable par parent.",Epic,En cours,1-5,,,Non,[renovate-pay] Bot de remédiation automatique des CVE Maven
+1,Scan Xray des microservices enfants par POM parent,"Contexte : les CVE des microservices Paiements étaient détectées et traitées à la main, service par service.
+Réalisé : stage security dans GitLab CI avec un job xray par POM parent (parallel:matrix, nom court résolu via parents.json). Chaque job lance jf audit --mvn sur les microservices enfants. Job check_jfrog_cli_image pour fiabiliser l'outillage (jf 2.76.1 téléchargé via JF_BIN_URL, image CI sans jf).
+Résultat : un rapport de CVE consolidé par parent, à chaque exécution.",Story,Terminé,1,E1,,Non,
+2,Correction automatique du POM parent (CVE directes et transitives),"Contexte : corriger au niveau du parent protège tous ses enfants en une seule modification.
+Réalisé : moteur Python (scripts/secupdate) qui choisit le bon levier pour chaque CVE : montée de la dépendance directe, surcharge d'une propriété du BOM, ou épinglage dans dependencyManagement. CVE transitives couvertes. Garde-fous : jamais d'exclusion automatique ; librairies sensibles (config/sensitive_libs.json, jokers, globale + par parent) et montées majeures non appliquées. Règles par propriété dans property_rules.json.
+Résultat : POM parent corrigé automatiquement, de façon sûre et configurable.",Story,Terminé,2,E1,1,Non,
+3,Contrôle du POM parent par build Maven,"Contexte : une correction ne doit jamais casser le build du parent.
+Réalisé : mvn -B verify du parent avec un settings.xml temporaire (dépôt lcl-public-group). En cas d'échec, les correctifs sont réessayés un par un pour isoler celui qui casse et conserver les autres.
+Résultat : seul un parent qui compile est commité.",Story,Terminé,3,E1,2,Non,
+4,Commit « Xray Security Bot » et Merge Request par parent,"Contexte : les correctifs doivent passer par le circuit de revue normal et rester traçables.
+Réalisé : commit signé « Xray Security Bot » sur la branche deps/daily-security-update et ouverture automatique d'une MR par parent, avec la liste des CVE traitées.
+Résultat : une MR de sécurité prête à revoir, sans action manuelle.",Story,Terminé,4,E1,3,Non,
+5,Vérification post-correctif des microservices enfants,"Contexte : il faut prouver que la nouvelle version du parent ne casse pas les enfants et supprime réellement les CVE.
+Réalisé : vérification activable par parent et déclenchée par SHA : build réel des enfants (mvn -B verify -DskipITs, sans install/deploy/release), re-audit Xray, note de synthèse et statut cve-verification publiés dans la MR.
+Résultat : le relecteur voit dans la MR si la correction est efficace et sans régression.",Story,Terminé,5,E1,4,Non,
+6,Résumé d'exécution et tests unitaires du bot,"Contexte : le bot doit être lisible par les équipes et fiable dans le temps.
+Réalisé : résumé en sections repliables dans le log et fichier reports/<parent>/summary.md. Suite de tests unittest (scripts/tests) exécutée dans un stage unit_tests dédié, avec rapport JUnit affiché dans GitLab ; le pipeline s'arrête si un test échoue.
+Résultat : exécution compréhensible sans lire le log complet ; non-régression garantie.",Story,Terminé,5,E1,5,Non,
+7,Pilote du bot sur fraudempa-pom-parent,"Contexte : valider la chaîne complète sur un vrai parent avant de l'étendre.
+Réalisé : mise en service sur lcl/pay/fraudempa/fraudempa-pom-parent : scan, correction, contrôle, MR et vérification des enfants de bout en bout.
+Résultat : chaîne 1 à 5 validée en conditions réelles.",Story,Terminé,1-5,E1,6,Non,
+E2,[remediation-agents] Agent Diagnostic IA,"Objectif : expliquer pourquoi une vérification est rouge et proposer un correctif structuré, sans jamais modifier le code. La correction reste appliquée et re-vérifiée par le pipeline.
+Stack : Spring Boot 4.0.10, Java 25, Jackson 3, architecture hexagonale, application CLI lancée en job CI. LLM autorisé : GitHub Copilot.",Epic,En cours,11-12,,,Non,[remediation-agents] Agent Diagnostic IA
+8,Agent Diagnostic : de verification.json à diagnostics.json,"Contexte : transformer un échec de vérification en diagnostic exploitable par le pipeline.
+Réalisé : application CLI hexagonale qui lit reports/<parent>/verification.json et produit diagnostics.json, en séparant les faits (recopiés par le code) de l'analyse (produite par l'IA). Métadonnées de traçabilité : engine, model, pipeline_id, job_id, project. Pilotage par variables (REMEDIATION_MODE OFF|SHADOW, REMEDIATION_ENGINE NOOP|COPILOT, timeout), désactivé par défaut.
+Résultat : socle de l'agent prêt à être branché sur le pipeline.",Story,Terminé,11,E2,,Non,
+9,Moteur IA Copilot sécurisé et validé sur le runner,"Contexte : utiliser l'IA dans un environnement bancaire sans risque d'action ou de fuite.
+Réalisé : moteur basé sur le SDK Java Copilot en mode EMPTY : aucun outil, permissions refusées, contexte fourni uniquement par le code. Log masqué par un LogSanitizer avant envoi ; prompts et réponses archivés pour audit. Copilot CLI 1.0.117 installé et validé sur le runner derrière le proxy (smoke test).
+Résultat : appel IA maîtrisé, traçable et conforme.",Story,Terminé,11,E2,8,Non,
+10,Garde-fous sur les réponses de l'IA,"Contexte : ne jamais faire confiance aveuglément à une réponse d'IA.
+Réalisé : parser qui vérifie que chaque preuve citée existe dans le log ; correctif obligatoirement typé (MONTER_DEPENDANCE_DIRECTE, SURCHARGER_PROPRIETE_BOM, EPINGLER_DEPENDENCY_MANAGEMENT) ; rejet des versions inférieures, des exclusions et des skipTests ; montée majeure signalée ; repli NON_ANALYSE ou confiance BASSE.
+Résultat : seules des propositions vérifiables et sûres sortent de l'agent.",Story,Terminé,11,E2,9,Non,
+11,Banc de scénarios de référence de l'agent,"Contexte : mesurer la qualité de l'agent de façon reproductible.
+Réalisé : 3 scénarios de référence exécutés par mvn -B verify -Dgroups=live ; aucun appel IA dans le build standard.
+Résultat : régressions de l'agent détectables à chaque évolution.",Story,Terminé,11,E2,10,Non,
