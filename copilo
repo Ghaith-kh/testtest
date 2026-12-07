@@ -1,20 +1,51 @@
-Bug de contrat dans secupdate.remediation : diagnostics.json (produit
-par remediation-agents) a la structure
-diagnostics[] = {microservice, faits{failed_phase, build_log,
-remaining_cves[]}, analyse{categorie, cause_racine, preuves[],
-preuves_rejetees, dependance_en_cause, correctif_propose{action,
-group_id, artifact_id, version, propriete, justification, majeure},
-correctif_rejete, confiance}}.
-1. Lire correctif_propose, confiance, preuves_rejetees,
-   correctif_rejete dans « analyse », et remaining_cves dans
-   « faits » (la version actuelle reste lue dans verification.json).
-2. Structure inattendue (bloc analyse absent) → REFUSE avec un motif
-   explicite « format diagnostics.json inattendu », pas une liste de
-   motifs trompeurs.
-3. Quand correctif_propose est absent : un seul motif « correctif
-   absent ».
-4. Test de contrat : ajouter dans scripts/tests/fixtures/ le
-   diagnostics.json réel produit par le job (scénario convergence,
-   données fictives) et vérifier qu'il donne APPLIQUE_SHADOW avec
-   un verify simulé, et le bon levier.
-Montre-moi le diff sans l'appliquer.
+<objectif>
+Dans renovate-pay (scripts/secupdate/remediation.py), ajouter une fonction pure
+resolve_apply_mode(parent_cfg: dict, env: Mapping[str, str])
+  -> tuple[str, int, list[str]]
+qui retourne (mode, max_attempts, warnings) pour la phase 2
+(commit réel sur la branche de la MR). Puis la brancher là où le mode
+shadow est lu aujourd'hui, sans changer le comportement : en mode
+"commit", le code fait exactement la même chose qu'en "shadow"
+pour l'instant.
+</objectif>
+
+<regles>
+- Source : parent_cfg["remediation"]["apply"], valeurs "off" | "shadow" | "commit".
+- La valeur n'est pas sensible à la casse.
+- Absente, None, non-chaîne ou inconnue → "off" + warning explicite.
+- "commit" n'est retenu que si env["REMEDIATION_COMMIT_ENABLED"] == "true"
+  (insensible à la casse) ; sinon → "shadow" + warning.
+- parent_cfg["remediation"]["max_attempts"] :
+  absent → 2 ; entier > 2 → 2 + warning ;
+  < 1, non entier ou booléen → 1 + warning.
+- Fail-safe : aucune exception ne sort de la fonction ; en cas de doute,
+  "off".
+- Fonction pure : ni I/O, ni os.environ en direct (env est injecté), ni log
+  dedans ; c'est l'appelant qui logge les warnings.
+</regles>
+
+<contraintes>
+- Pars de l'existant : ne réécris pas remediation.py, ne renomme rien,
+  n'ajoute aucune dépendance (bibliothèque standard uniquement).
+- Ne crée pas de nouvelle clé REMEDIATION_MODE dans parents.json : la clé
+  existante est remediation.apply.
+- Tests unittest d'abord, dans scripts/tests/test_remediation_mode.py :
+  1. absent → off ; 2. "shadow" → shadow ;
+  3. "commit" + variable "true" → commit ;
+  4. "commit" sans variable → shadow + warning ;
+  5. "COMMIT" + variable → commit ; 6. "apply" → off + warning ;
+  7. max_attempts 5 → 2 + warning ; 8. max_attempts "x" → 1 + warning ;
+  9. max_attempts True → 1 + warning ;
+  10. parent_cfg sans bloc "remediation" → off, 2, aucun warning.
+- Tous les tests existants restent verts
+  (python -m unittest discover -s scripts/tests).
+- Aucun secret, jeton ni URL interne dans le code ou les tests.
+- Travaille sur la branche feat/remediation-commit.
+</contraintes>
+
+<format>
+1. Donne d'abord un plan court (fichiers touchés, signature, point de
+   branchement), puis attends ma validation.
+2. Ensuite, montre le diff complet avant de l'appliquer.
+3. Termine par la commande de test et le résultat attendu.
+</format>
