@@ -1,51 +1,46 @@
 <objectif>
-Dans renovate-pay (scripts/secupdate/remediation.py), ajouter une fonction pure
-resolve_apply_mode(parent_cfg: dict, env: Mapping[str, str])
-  -> tuple[str, int, list[str]]
-qui retourne (mode, max_attempts, warnings) pour la phase 2
-(commit réel sur la branche de la MR). Puis la brancher là où le mode
-shadow est lu aujourd'hui, sans changer le comportement : en mode
-"commit", le code fait exactement la même chose qu'en "shadow"
-pour l'instant.
+Corriger le branchement de resolve_apply_mode dans
+scripts/secupdate/remediation.py (apply_diagnostics_for_parent).
+Aujourd'hui, il reçoit `parent_override or {}`. Or parent_override est
+le nom court du parent (une chaîne), pas sa configuration. Résultat :
+le mode vaut toujours "off" et le shadow ne tourne plus (régression).
 </objectif>
 
 <regles>
-- Source : parent_cfg["remediation"]["apply"], valeurs "off" | "shadow" | "commit".
-- La valeur n'est pas sensible à la casse.
-- Absente, None, non-chaîne ou inconnue → "off" + warning explicite.
-- "commit" n'est retenu que si env["REMEDIATION_COMMIT_ENABLED"] == "true"
-  (insensible à la casse) ; sinon → "shadow" + warning.
-- parent_cfg["remediation"]["max_attempts"] :
-  absent → 2 ; entier > 2 → 2 + warning ;
-  < 1, non entier ou booléen → 1 + warning.
-- Fail-safe : aucune exception ne sort de la fonction ; en cas de doute,
-  "off".
-- Fonction pure : ni I/O, ni os.environ en direct (env est injecté), ni log
-  dedans ; c'est l'appelant qui logge les warnings.
+- Passe à resolve_apply_mode le dict du parent tel qu'il est lu dans
+  parents.json, c'est-à-dire l'objet que le code utilisait avant pour lire
+  remediation.apply (retrouve-le avec git diff / git log -p).
+- Ne change pas resolve_apply_mode.
+- Injecte l'environnement : ajoute le paramètre env=None à
+  apply_diagnostics_for_parent, avec env = os.environ si None.
+  os.environ ne doit plus être lu dans cette fonction, seulement au point
+  d'entrée (main).
+- Vérifie que la constante utilisée dans `{s: 0 for s in STATUTS}`
+  existe ; sinon, utilise la vraie liste des statuts du module
+  (APPLIQUE_SHADOW, REFUSE, LEVIER_INTROUVABLE, VERIFY_KO).
+- Parent introuvable dans parents.json → mode "off" + warning,
+  jamais d'exception.
 </regles>
 
 <contraintes>
-- Pars de l'existant : ne réécris pas remediation.py, ne renomme rien,
-  n'ajoute aucune dépendance (bibliothèque standard uniquement).
-- Ne crée pas de nouvelle clé REMEDIATION_MODE dans parents.json : la clé
-  existante est remediation.apply.
-- Tests unittest d'abord, dans scripts/tests/test_remediation_mode.py :
-  1. absent → off ; 2. "shadow" → shadow ;
-  3. "commit" + variable "true" → commit ;
-  4. "commit" sans variable → shadow + warning ;
-  5. "COMMIT" + variable → commit ; 6. "apply" → off + warning ;
-  7. max_attempts 5 → 2 + warning ; 8. max_attempts "x" → 1 + warning ;
-  9. max_attempts True → 1 + warning ;
-  10. parent_cfg sans bloc "remediation" → off, 2, aucun warning.
-- Tous les tests existants restent verts
-  (python -m unittest discover -s scripts/tests).
-- Aucun secret, jeton ni URL interne dans le code ou les tests.
-- Travaille sur la branche feat/remediation-commit.
+- Pas de réécriture, pas de renommage, bibliothèque standard uniquement.
+- Ajoute des tests unittest de non-régression sur
+  apply_diagnostics_for_parent, avec une fixture diagnostics.json existante
+  et un verify_fn simulé :
+  1. parent "apply": "shadow" → l'étape s'exécute et un result.json
+     est produit (pas « étape ignorée ») ;
+  2. parent sans bloc remediation → étape ignorée, compteurs à 0 ;
+  3. "commit" sans REMEDIATION_COMMIT_ENABLED (env injecté) → exécutée
+     en shadow + warning loggé (assertLogs) ;
+  4. mode off → retour {statut: 0} sans NameError.
+- Tous les tests existants restent verts :
+  python -m unittest discover -s scripts/tests
+- Aucun secret, jeton ni URL interne. Branche feat/remediation-commit.
 </contraintes>
 
 <format>
-1. Donne d'abord un plan court (fichiers touchés, signature, point de
-   branchement), puis attends ma validation.
-2. Ensuite, montre le diff complet avant de l'appliquer.
-3. Termine par la commande de test et le résultat attendu.
+1. Commence par un plan court : d'où vient le dict du parent, la
+   signature modifiée et les appelants touchés. Attends ma validation.
+2. Ensuite, donne le diff complet avant de l'appliquer.
+3. Termine par la commande de test et le nombre de tests attendu.
 </format>
