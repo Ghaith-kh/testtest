@@ -1,72 +1,16 @@
-<objectif>
-Étape 6 de la phase 2 de renovate-pay : ajouter dans .gitlab-ci.yml un
-job remediation, un par parent, qui s'exécute après la vérification et
-enchaîne : diagnostic IA → archive → application (shadow ou commit).
-Il est désactivé par défaut.
-</objectif>
-
-<regles>
-- Partir de l'existant : réutiliser les blocs du job remediation_e2e
-  (installation de Copilot CLI 1.0.117 avec proxy, jf + settings.xml,
-  build de remediation-agents via REMEDIATION_AGENTS_REF) et du job
-  xray (parallel:matrix sur les parents, résolution du nom court). Les
-  factoriser en ancres ou en extends plutôt que les copier.
-- Déclenchement :
-  - stage après security, même parallel:matrix que xray, avec
-    needs: [xray: [<parent>]] et artifacts: true ;
-  - rules : $REMEDIATION_ENABLED == "true" (variable CI globale,
-    défaut false) ;
-  - au démarrage : si le parent n'est pas activé dans parents.json, ou
-    si verification.json ne contient aucun enfant ko → log « rien à
-    faire » et exit 0.
-- Ordre dans le script :
-  1. contrôles : git ≥ 2.32, sinon arrêt avec un message clair ;
-     git config --global --add safe.directory sur le clone ;
-  2. agent Diagnostic (REMEDIATION_ENGINE=COPILOT,
-     REMEDIATION_MODEL=claude-sonnet-5-5) → diagnostics.json ;
-  3. archive immuable AVANT tout commit : jf rt upload de
-     reports/<parent>/ vers
-     remediation-reports/<parent>/<date>/<CI_PIPELINE_ID>/,
-     puis diagnostic_url = l'URL https de diagnostics.json archivé ;
-     si l'upload échoue → pas d'application (exit en échec) ;
-  4. clone du parent avec historique complet (GIT_DEPTH 0 ou fetch de
-     la branche cible et de la branche de MR), en utilisant le même
-     mécanisme d'authentification que le bot pour la MR ;
-  5. python -m secupdate.remediation --parent <nom court>
-     --parent-dir <clone> --mr-branch <branche de MR>
-     --target-branch master --diagnostic-url <url>,
-     avec --no-push tant que $REMEDIATION_COMMIT_ENABLED != "true" ;
-  6. suppression de COPILOT_HOME et du clone en after_script.
-- resource_group: remediation-$PARENT.
-- allow_failure: true (le job ne bloque jamais le pipeline).
-- Artifacts : reports/<parent>/ (diagnostics.json, remediation/,
-  summary.md), when: always, expire_in: 30 days. Les prompts et
-  réponses de l'audit Copilot ne sortent que masqués.
-- Anti-boucle : un commit du bot (trailer Remediation-Attempt dans
-  CI_COMMIT_MESSAGE) ne doit jamais relancer l'étape de correction du
-  POM du job xray ; seule la vérification par SHA est relancée.
-  Commence par m'expliquer comment la vérification est aujourd'hui
-  déclenchée par SHA, avant de modifier quoi que ce soit.
-- Secrets : uniquement des variables CI (COPILOT_GITHUB_TOKEN masquée
-  et protégée, JF_ACCESS_TOKEN masquée, jeton GitLab du bot). Aucun
-  echo de variable, aucun set -x.
-</regles>
-
-<contraintes>
-- Pas de réécriture du pipeline : ajouts ciblés, extends et ancres.
-- Le job remediation_e2e existant reste tel quel.
-- Valider le YAML (CI Lint de GitLab ou équivalent) et donner le
-  résultat.
-- Ajouter un test unittest pour toute logique Python ajoutée (par
-  exemple la détection « rien à faire »). Tous les tests restent verts.
-- Branche feat/remediation-commit. Aucun secret dans le diff.
-</contraintes>
-
-<format>
-1. Commence par expliquer le déclenchement actuel de la vérification
-   par SHA, puis donne un plan court (jobs, ancres réutilisées,
-   variables, anti-boucle). Attends ma validation.
-2. Montre le diff du .gitlab-ci.yml AVANT de l'appliquer et attends
-   ma validation.
-3. Termine par le résultat du CI Lint et des tests.
-</format>
+Corrections au plan de l'étape 6 :
+1. Anti-boucle : CI_COMMIT_MESSAGE est le commit de renovate-pay,
+   pas celui du parent → à supprimer. Montre-moi d'abord comment
+   push_branch pousse DAILY_BRANCH (force ? branche recréée depuis
+   master ?). Puis, dans process_parent : si origin/<DAILY_BRANCH>
+   contient des commits de remédiation (read_attempts sur
+   origin/<target>..origin/<DAILY_BRANCH> non vide), NE PAS recalculer
+   ni repousser la branche ; seulement vérifier le nouveau SHA de tête.
+   AttemptsUnreadable → même comportement prudent (pas de repush) +
+   WARN. Tests : branche avec un commit de remédiation → aucun push,
+   vérification seule ; branche sans → comportement actuel inchangé.
+2. needs : cibler le xray du même parent (needs + parallel:matrix
+   avec PARENT: $PARENT), pas tous les xray.
+3. Documenter dans le summary que la re-vérification se fait au
+   prochain run planifié.
+Le reste du plan est validé. Montre le diff avant de l'appliquer.
