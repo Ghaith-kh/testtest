@@ -1,75 +1,103 @@
 <objectif>
-Dans renovate-pay, créer le module scripts/secupdate/attempts.py qui
-compte les essais de remédiation déjà faits sur la branche de la MR, à
-partir des trailers git des commits. Il décide si un nouvel essai est
-autorisé. Le module n'est pas encore branché dans
-apply_diagnostics_for_parent : ce sera l'étape 3.
+Deux retouches dans scripts/secupdate/attempts.py, sans autre changement.
 </objectif>
 
 <regles>
-- Trailers (format git standard, en fin de message) :
-  Remediation-Attempt: <n>
-  Remediation-Fix: <action>:<groupId>:<artifactId>:<version>
-  Remediation-Source-Sha: <sha>
-  Remediation-Pipeline: <id>
-  Remediation-Job: <id>
-  Remediation-Diagnostic: <url>
-- Fonctions pures (sans I/O) :
-  1. build_trailers(attempt, fix_key, source_sha, pipeline_id, job_id,
-     diagnostic_url) -> str ; refuse (ValueError) une valeur vide ou
-     contenant un saut de ligne.
-  2. parse_attempts(raw: str) -> list[Attempt] (dataclass frozen :
-     commit_sha, attempt, fix_key), à partir de la sortie git ci-dessous.
-  3. decide_next_attempt(attempts, max_attempts, fix_key)
-     -> Decision(allowed: bool, attempt: int, motif: str | None) :
-     - len(attempts) >= max_attempts → refus « essais épuisés (n/max) » ;
-     - fix_key déjà présent → refus « correctif déjà tenté » ;
-     - sinon allowed, attempt = len + 1.
-- Une seule fonction avec I/O :
-  read_attempts(repo_dir, base_ref) -> list[Attempt]
-  via subprocess.run([...], shell=False, timeout=30, check=False) :
-  git log <base_ref>..HEAD --format=%H%x1f%(trailers:key=Remediation-Attempt,key=Remediation-Fix,valueonly,separator=%x1d)%x1e
-  (adapte le format si besoin, mais garde des séparateurs non imprimables).
-- Fail-safe (au moindre doute, on compte « épuisé ») :
-  - base_ref introuvable, git en erreur ou sortie illisible →
-    exception dédiée AttemptsUnreadable ; l'appelant la traitera comme
-    un REFUSE « compteur illisible » ;
-  - Remediation-Attempt non entier → l'essai est compté quand même ;
-  - on compte tout commit qui porte le trailer, quel que soit son auteur
-    (en gonfler le nombre ne fait que réduire les essais).
-- Les commits sans trailer (humains, bot initial) sont ignorés.
+1. read_attempts : quand proc.returncode != 0, ajouter au message
+   d'AttemptsUnreadable la 1re ligne du stderr de git
+   (décodage utf-8 avec errors="replace", tronquée à 200 caractères,
+   chaîne vide si stderr est vide).
+2. decide_next_attempt : en tête de fonction, si fix_key n'est pas une
+   chaîne ou est vide après strip → Decision(False, 0, "fix_key invalide").
 </regles>
 
 <contraintes>
-- Nouveau module uniquement ; aucune modification de remediation.py ;
-  bibliothèque standard uniquement.
-- Tests unittest dans scripts/tests/test_attempts.py, sur un dépôt git
-  temporaire (tempfile.TemporaryDirectory + git init) :
-  config user.name/user.email en LOCAL (-c ou git config sans --global),
-  jamais de modification de la config globale ;
-  @unittest.skipUnless(shutil.which("git")).
-  Cas :
-  1. branche sans commit de remédiation → allowed, attempt 1 ;
-  2. 1 commit avec trailers → allowed, attempt 2 ;
-  3. 2 commits → refus « essais épuisés (2/2) » ;
-  4. même fix_key déjà tenté → refus « correctif déjà tenté » ;
-  5. commit humain sans trailer → ignoré ;
-  6. commit avec trailer sur master avant la base → non compté ;
-  7. base_ref inexistante → AttemptsUnreadable ;
-  8. Remediation-Attempt: abc → compté ;
-  9. aller-retour : message construit par build_trailers puis committé
-     → relu identique par read_attempts ;
-  10. max_attempts=1 et 1 essai → refus ;
-  11. build_trailers avec une valeur contenant "\n" → ValueError.
-- Tous les tests restent verts : python -m unittest discover -s scripts/tests
-- Aucun secret, jeton ni URL interne (utilise https://example.invalid/...
-  dans les tests). Branche feat/remediation-commit.
+- Ajouter 2 tests dans scripts/tests/test_attempts.py :
+  a) base_ref inexistante → le message contient un extrait du stderr ;
+  b) fix_key "" avec un essai sans trailer Fix → refus "fix_key invalide"
+     (et pas "correctif déjà tenté").
+- Bibliothèque standard uniquement ; aucun secret.
+- Tous les tests restent verts (194 + 2).
 </contraintes>
 
 <format>
-1. Commence par un plan court : signatures, format git log retenu et
-   gestion des erreurs. Attends ma validation.
-2. Ensuite, donne le diff complet avant de l'appliquer.
-3. Termine par la commande de test et le nombre de tests attendu
-   (177 + 11).
+Montre le diff AVANT de l'appliquer et attends ma validation.
+Termine par la commande de test.
+</format>
+
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+<objectif>
+En mode "commit" (resolve_apply_mode), après un APPLIQUE_SHADOW,
+apply_diagnostics_for_parent évalue les garde-fous avant commit et
+écrit sa décision dans result.json. AUCUN commit ni push à cette étape.
+</objectif>
+
+<regles>
+- Ajouter dans attempts.py :
+  - fix_key_from(action, group_id, artifact_id, version) -> str
+    au format "<action>:<groupId>:<artifactId>:<version>" ;
+    ValueError si une valeur est vide ou contient ":" ou un caractère
+    interdit.
+  - read_ref_sha(repo_dir, ref) -> str : git rev-parse --verify
+    "<ref>^{commit}", même style que read_attempts (liste d'arguments,
+    timeout, mêmes validations de ref) ; AttemptsUnreadable sinon.
+  - fonction pure decide_commit(source_sha, mr_head_sha, attempts,
+    max_attempts, fix_key) -> Decision :
+    1. mr_head_sha != source_sha → refus "MR modifiée depuis l'analyse" ;
+    2. sinon, decide_next_attempt(...).
+- Dans remediation.py (en mode "commit" uniquement) :
+  - nouveaux paramètres injectés : mr_branch et target_branch
+    (venant de la CLI --mr-branch / --target-branch ; target par défaut
+    "master") ; mr_branch absente → refus "branche de MR inconnue" ;
+  - refs comparées : origin/<mr_branch> (HEAD de la MR) et
+    origin/<target_branch>..origin/<mr_branch> pour le compteur ;
+    le fetch n'est PAS fait ici (la CI s'en chargera) ;
+  - un seul correctif par exécution : parmi les APPLIQUE_SHADOW, trie par
+    nom d'enfant et dédoublonne par fix_key ; seul le premier peut être
+    PRET_A_COMMITER, les autres sont refusés avec le motif
+    "un seul correctif par essai" ;
+  - ajoute à result.json un bloc
+    "commit": {"decision": "PRET_A_COMMITER" | "COMMIT_REFUSE",
+               "motif", "attempt", "max_attempts", "fix_key",
+               "mr_head_sha", "source_sha"} ;
+  - toute exception (AttemptsUnreadable, ValueError…) → COMMIT_REFUSE
+    avec le motif, jamais d'exception propagée ;
+  - le statut principal (APPLIQUE_SHADOW, etc.) ne change pas.
+- En mode "shadow" ou "off" : result.json reste STRICTEMENT identique à
+  aujourd'hui (pas de bloc "commit").
+- Le résumé (log + summary.md) compte PRET_A_COMMITER / COMMIT_REFUSE.
+</regles>
+
+<contraintes>
+- Pas de réécriture : ajouts ciblés, signatures existantes compatibles
+  (nouveaux paramètres optionnels) ; bibliothèque standard uniquement.
+- Tests unittest (dépôt git temporaire, config git locale uniquement,
+  skipUnless git), avec branches simulées sous refs/remotes/origin/ :
+  1. mode shadow → result.json inchangé (le test de contrat reste vert) ;
+  2. mode commit, tout OK → PRET_A_COMMITER, attempt 1 ;
+  3. HEAD de la MR ≠ sha de diagnostics.json → COMMIT_REFUSE
+     « MR modifiée depuis l'analyse » ;
+  4. 2 essais déjà présents → COMMIT_REFUSE « essais épuisés (2/2) » ;
+  5. même fix_key déjà tenté → COMMIT_REFUSE ;
+  6. --mr-branch absente → COMMIT_REFUSE « branche de MR inconnue » ;
+  7. ref origin/<mr_branch> inexistante → COMMIT_REFUSE (motif avec le
+     stderr) ;
+  8. 2 enfants avec le même correctif → 1 PRET_A_COMMITER, 0 doublon ;
+  9. 2 enfants avec des correctifs différents → 1 PRET, 1 refus
+     « un seul correctif par essai » ;
+  10. REFUSE / VERIFY_KO → pas de bloc commit ;
+  11. vérifier qu'aucun commit n'est créé (git rev-parse HEAD inchangé
+      avant/après).
+- Aucun git commit, push, fetch ou appel réseau dans le code.
+- Aucun secret ; URL https://example.invalid/ dans les tests.
+- Branche feat/remediation-commit ; tous les tests restent verts.
+</contraintes>
+
+<format>
+1. Commence par un plan court : fonctions ajoutées, paramètres CLI,
+   bloc result.json, point de branchement. Attends ma validation.
+2. Ensuite, montre le diff complet AVANT de l'appliquer et attends ma
+   validation.
+3. Termine par la commande de test et le nombre de tests attendu.
 </format>
