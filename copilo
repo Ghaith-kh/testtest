@@ -1,46 +1,75 @@
 <objectif>
-Corriger le branchement de resolve_apply_mode dans
-scripts/secupdate/remediation.py (apply_diagnostics_for_parent).
-Aujourd'hui, il reçoit `parent_override or {}`. Or parent_override est
-le nom court du parent (une chaîne), pas sa configuration. Résultat :
-le mode vaut toujours "off" et le shadow ne tourne plus (régression).
+Dans renovate-pay, créer le module scripts/secupdate/attempts.py qui
+compte les essais de remédiation déjà faits sur la branche de la MR, à
+partir des trailers git des commits. Il décide si un nouvel essai est
+autorisé. Le module n'est pas encore branché dans
+apply_diagnostics_for_parent : ce sera l'étape 3.
 </objectif>
 
 <regles>
-- Passe à resolve_apply_mode le dict du parent tel qu'il est lu dans
-  parents.json, c'est-à-dire l'objet que le code utilisait avant pour lire
-  remediation.apply (retrouve-le avec git diff / git log -p).
-- Ne change pas resolve_apply_mode.
-- Injecte l'environnement : ajoute le paramètre env=None à
-  apply_diagnostics_for_parent, avec env = os.environ si None.
-  os.environ ne doit plus être lu dans cette fonction, seulement au point
-  d'entrée (main).
-- Vérifie que la constante utilisée dans `{s: 0 for s in STATUTS}`
-  existe ; sinon, utilise la vraie liste des statuts du module
-  (APPLIQUE_SHADOW, REFUSE, LEVIER_INTROUVABLE, VERIFY_KO).
-- Parent introuvable dans parents.json → mode "off" + warning,
-  jamais d'exception.
+- Trailers (format git standard, en fin de message) :
+  Remediation-Attempt: <n>
+  Remediation-Fix: <action>:<groupId>:<artifactId>:<version>
+  Remediation-Source-Sha: <sha>
+  Remediation-Pipeline: <id>
+  Remediation-Job: <id>
+  Remediation-Diagnostic: <url>
+- Fonctions pures (sans I/O) :
+  1. build_trailers(attempt, fix_key, source_sha, pipeline_id, job_id,
+     diagnostic_url) -> str ; refuse (ValueError) une valeur vide ou
+     contenant un saut de ligne.
+  2. parse_attempts(raw: str) -> list[Attempt] (dataclass frozen :
+     commit_sha, attempt, fix_key), à partir de la sortie git ci-dessous.
+  3. decide_next_attempt(attempts, max_attempts, fix_key)
+     -> Decision(allowed: bool, attempt: int, motif: str | None) :
+     - len(attempts) >= max_attempts → refus « essais épuisés (n/max) » ;
+     - fix_key déjà présent → refus « correctif déjà tenté » ;
+     - sinon allowed, attempt = len + 1.
+- Une seule fonction avec I/O :
+  read_attempts(repo_dir, base_ref) -> list[Attempt]
+  via subprocess.run([...], shell=False, timeout=30, check=False) :
+  git log <base_ref>..HEAD --format=%H%x1f%(trailers:key=Remediation-Attempt,key=Remediation-Fix,valueonly,separator=%x1d)%x1e
+  (adapte le format si besoin, mais garde des séparateurs non imprimables).
+- Fail-safe (au moindre doute, on compte « épuisé ») :
+  - base_ref introuvable, git en erreur ou sortie illisible →
+    exception dédiée AttemptsUnreadable ; l'appelant la traitera comme
+    un REFUSE « compteur illisible » ;
+  - Remediation-Attempt non entier → l'essai est compté quand même ;
+  - on compte tout commit qui porte le trailer, quel que soit son auteur
+    (en gonfler le nombre ne fait que réduire les essais).
+- Les commits sans trailer (humains, bot initial) sont ignorés.
 </regles>
 
 <contraintes>
-- Pas de réécriture, pas de renommage, bibliothèque standard uniquement.
-- Ajoute des tests unittest de non-régression sur
-  apply_diagnostics_for_parent, avec une fixture diagnostics.json existante
-  et un verify_fn simulé :
-  1. parent "apply": "shadow" → l'étape s'exécute et un result.json
-     est produit (pas « étape ignorée ») ;
-  2. parent sans bloc remediation → étape ignorée, compteurs à 0 ;
-  3. "commit" sans REMEDIATION_COMMIT_ENABLED (env injecté) → exécutée
-     en shadow + warning loggé (assertLogs) ;
-  4. mode off → retour {statut: 0} sans NameError.
-- Tous les tests existants restent verts :
-  python -m unittest discover -s scripts/tests
-- Aucun secret, jeton ni URL interne. Branche feat/remediation-commit.
+- Nouveau module uniquement ; aucune modification de remediation.py ;
+  bibliothèque standard uniquement.
+- Tests unittest dans scripts/tests/test_attempts.py, sur un dépôt git
+  temporaire (tempfile.TemporaryDirectory + git init) :
+  config user.name/user.email en LOCAL (-c ou git config sans --global),
+  jamais de modification de la config globale ;
+  @unittest.skipUnless(shutil.which("git")).
+  Cas :
+  1. branche sans commit de remédiation → allowed, attempt 1 ;
+  2. 1 commit avec trailers → allowed, attempt 2 ;
+  3. 2 commits → refus « essais épuisés (2/2) » ;
+  4. même fix_key déjà tenté → refus « correctif déjà tenté » ;
+  5. commit humain sans trailer → ignoré ;
+  6. commit avec trailer sur master avant la base → non compté ;
+  7. base_ref inexistante → AttemptsUnreadable ;
+  8. Remediation-Attempt: abc → compté ;
+  9. aller-retour : message construit par build_trailers puis committé
+     → relu identique par read_attempts ;
+  10. max_attempts=1 et 1 essai → refus ;
+  11. build_trailers avec une valeur contenant "\n" → ValueError.
+- Tous les tests restent verts : python -m unittest discover -s scripts/tests
+- Aucun secret, jeton ni URL interne (utilise https://example.invalid/...
+  dans les tests). Branche feat/remediation-commit.
 </contraintes>
 
 <format>
-1. Commence par un plan court : d'où vient le dict du parent, la
-   signature modifiée et les appelants touchés. Attends ma validation.
+1. Commence par un plan court : signatures, format git log retenu et
+   gestion des erreurs. Attends ma validation.
 2. Ensuite, donne le diff complet avant de l'appliquer.
-3. Termine par la commande de test et le nombre de tests attendu.
+3. Termine par la commande de test et le nombre de tests attendu
+   (177 + 11).
 </format>
