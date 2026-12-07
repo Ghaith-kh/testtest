@@ -1,13 +1,63 @@
-Validé, avec 2 ajustements avant de reporter dans le dépôt :
-1. Push : ne pas faire `git push origin` brut. Réutilise la fonction
-   ou le remote authentifié qu'utilise déjà le bot pour pousser
-   deps/daily-security-update (publish.py / runtime.py), avec le
-   même masquage. Toujours sans --force ni --force-with-lease, avec
-   timeout. Montre-moi le nom de la fonction réutilisée. S'il n'en
-   existe pas, arrête-toi et dis-le-moi.
-2. valid_diagnostic_url : en plus de https, l'hôte doit être égal à
-   l'hôte de JF_URL (config existante) ; JF_URL absent → refus
-   "lien diagnostic absent". Test ajouté : https vers un autre hôte →
-   refus.
-Ensuite, reporte dans le dépôt sans commit et donne-moi le diff
-de ces 2 points seulement.
+<objectif>
+Étape 5 de la phase 2 de renovate-pay : en mode "commit", publier dans la
+MR du parent une note de synthèse de la remédiation, une seule par SHA
+analysé. Elle couvre toutes les décisions (COMMITE, COUVERT,
+COMMIT_REFUSE, COMMIT_ECHEC) et tous les statuts (REFUSE,
+LEVIER_INTROUVABLE, VERIFY_KO).
+</objectif>
+
+<regles>
+- Réutiliser le client GitLab existant du bot, celui qui crée la MR et
+  publie la note de vérification cve-verification, avec son jeton et son
+  masquage. Ne pas créer de nouveau client HTTP.
+- Idempotence : placer le marqueur HTML invisible
+  <!-- remediation-note:<source_sha> --> en tête de note. Si une note
+  porte déjà ce marqueur, la mettre à jour ; sinon, en créer une.
+  Il ne doit jamais y avoir plus d'une note par SHA.
+- Contenu (Markdown, uniquement des faits produits par le pipeline) :
+  - titre : « Remédiation automatique — essai <n>/<max> » ;
+  - tableau, une ligne par enfant :
+    enfant | statut | décision | motif | fix_key | commit ;
+  - en cas de COMMITE : « Correctif commité <sha court>, la vérification
+    va être relancée sur ce nouveau SHA. » ;
+  - sans commit : « Aucun commit. Action humaine requise. » ;
+  - liens vers le job CI (CI_JOB_URL) et vers le diagnostic archivé
+    (diagnostic_url).
+- Aucun texte libre de l'IA : ni cause_racine, ni justification.
+  Échapper toutes les cellules (|, retours à la ligne, < et >) et les
+  tronquer à 200 caractères. Les motifs passent par mask().
+- Aucune note en mode shadow ou off, ni avec --no-push.
+- Appel placé dans le finally, APRÈS _flush_commit_results et le
+  summary.md, et AVANT rmtree.
+- Fail-safe : une erreur API (4xx, 5xx, timeout) produit un WARN masqué.
+  Aucune décision ni aucun result.json n'est modifié, et aucune exception
+  n'est propagée.
+- summary.md : ajouter une ligne « Note MR : créée / mise à jour /
+  échec (<motif>) ». Le contrat du result.json par enfant ne change pas.
+</regles>
+
+<contraintes>
+- Pas de réécriture : ajouts ciblés, bibliothèque standard uniquement.
+- Tests unittest avec un client GitLab simulé (mock) :
+  1. COMMITE → note créée, avec le sha court et « essai n/max » ;
+  2. relance sur le même SHA → note mise à jour, sans 2e note ;
+  3. nouveau SHA → nouvelle note ;
+  4. tous les enfants refusés → « Aucun commit. Action humaine
+     requise. » ;
+  5. cellule contenant un | et un retour à la ligne → échappée ;
+  6. motif contenant un jeton → jeton masqué dans la note ;
+  7. API en erreur 500 ou en timeout → WARN, décisions inchangées ;
+  8. mode shadow, mode off ou --no-push → aucun appel à l'API ;
+  9. aucun champ de l'analyse IA (cause_racine, justification) dans
+     le corps de la note.
+- Tous les tests restent verts. Branche feat/remediation-commit.
+- Aucun secret ; URL de test https://example.invalid/...
+</contraintes>
+
+<format>
+1. Commence par un plan court : client GitLab réutilisé (fonction et
+   fichier), fonctions ajoutées, point d'appel. Attends ma validation.
+2. Travaille dans la copie de travail. Montre le diff AVANT de
+   l'appliquer et attends ma validation.
+3. Termine par la commande de test et le nombre total de tests attendu.
+</format>
