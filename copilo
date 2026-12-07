@@ -1,16 +1,11 @@
-Corrections au plan de l'étape 6 :
-1. Anti-boucle : CI_COMMIT_MESSAGE est le commit de renovate-pay,
-   pas celui du parent → à supprimer. Montre-moi d'abord comment
-   push_branch pousse DAILY_BRANCH (force ? branche recréée depuis
-   master ?). Puis, dans process_parent : si origin/<DAILY_BRANCH>
-   contient des commits de remédiation (read_attempts sur
-   origin/<target>..origin/<DAILY_BRANCH> non vide), NE PAS recalculer
-   ni repousser la branche ; seulement vérifier le nouveau SHA de tête.
-   AttemptsUnreadable → même comportement prudent (pas de repush) +
-   WARN. Tests : branche avec un commit de remédiation → aucun push,
-   vérification seule ; branche sans → comportement actuel inchangé.
-2. needs : cibler le xray du même parent (needs + parallel:matrix
-   avec PARENT: $PARENT), pas tous les xray.
-3. Documenter dans le summary que la re-vérification se fait au
-   prochain run planifié.
-Le reste du plan est validé. Montre le diff avant de l'appliquer.
+Une précision sur le point 1 :
+le gel (pas de recalcul ni de repush) ne s'applique que s'il existe
+une MR OUVERTE sur DAILY_BRANCH. Pas de MR ouverte (mergée ou fermée)
+→ comportement actuel : reconstruction depuis origin/<base> et
+force-with-lease, ce qui démarre une nouvelle MR avec un compteur à 0.
+Log INFO dans les deux cas (« branche gelée : remédiation en cours,
+essai n/max » ou « nouvelle branche »).
+Tests : MR ouverte + commit de remédiation → gel ; MR fermée + branche
+restante avec trailers → reconstruction ; API MR en erreur → gel
+prudent + WARN.
+Le reste est validé. Montre le diff avant de l'appliquer.
