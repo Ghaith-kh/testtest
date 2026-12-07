@@ -1,69 +1,22 @@
-<objectif>
-Rédiger le README.md de renovate-pay (bot de sécurité des dépendances,
-LCL Paiements) : doc technique + support de présentation pour un
-déploiement à l'échelle de la banque.
-Lecteurs : développeurs, tech leads, RSSI, management.
-Travaille ÉTAPE PAR ÉTAPE : chaque étape écrit un fichier dans
-docs/readme/, puis tu T'ARRÊTES et attends ma validation.
-</objectif>
-
-<regles>
-- Source unique : le code et la config du dépôt (.gitlab-ci.yml,
-  scripts/secupdate, scripts/tests, parents.json, microservices.json,
-  property_rules.json, config/sensitive_libs.json). Rien d'inventé.
-- Ce qui n'est pas codé → « Feuille de route (prévu) ».
-- Aucun chiffre inventé → « À mesurer » + source (logs, summary.md, MR).
-- Aucun secret ni URL interne : seulement les noms des variables CI.
-- Français, ton factuel, pas de superlatifs.
-- Chaque affirmation technique cite son fichier source.
-</regles>
-
-<etapes>
-Étape 1 → docs/readme/01-inventaire.md
-  Ce que fait réellement le code : stages, jobs, scripts, fichiers de
-  config, sorties produites. Liste des points incertains. STOP.
-
-Étape 2 → docs/readme/02-process.md
-  Schéma Mermaid du pipeline (unit_tests → renovate_pay → security ;
-  job xray : audit → correction → mvn verify → commit/MR →
-  vérification des enfants → résumé), puis une ligne par étape. STOP.
-
-Étape 3 → docs/readme/03-garde-fous.md
-  Tableau : garde-fou | risque couvert | fichier source.
-  Ex. : pas d'exclusion auto, librairies sensibles et montées majeures
-  bloquées, mvn verify + réessai un par un, build des enfants sans
-  deploy, re-audit Xray, MR obligatoire, désactivé par défaut,
-  identité « Xray Security Bot ». STOP.
-
-Étape 4 → docs/readme/04-bonnes-pratiques.md
-  Tests + JUnit, config déclarative JSON, idempotence, artifacts par
-  parent, logs repliables, séparation des rôles (le pipeline décide,
-  une personne valide). STOP.
-
-Étape 5 → docs/readme/05-configuration.md
-  Un tableau par fichier JSON (champ | rôle | exemple), procédure
-  « ajouter un parent » en 5 étapes, exploitation (lire summary.md,
-  vérification rouge, relancer un parent). STOP.
-
-Étape 6 → docs/readme/06-valeur.md
-  Valeur pour LCL : MTTR des CVE, temps développeur gagné, conformité
-  DORA / PCI-DSS, traçabilité d'audit, standardisation, passage à
-  l'échelle. Tableau d'indicateurs « À mesurer ». Feuille de route
-  (étapes 6 à 13, « prévu », celles qui attendent l'accord RSSI). STOP.
-
-Étape 7 → README.md
-  Assemble : résumé en 5 lignes, puis une section courte par fichier
-  avec un lien vers docs/readme/. 200 lignes maximum.
-  Termine par la liste « À confirmer ». STOP.
-</etapes>
-
-<contraintes>
-- Branche docs/readme, jamais master.
-- Diff montré avant chaque écriture.
-- Ne modifie aucun fichier de code ou de configuration.
-</contraintes>
-
-<format>
-À chaque étape : écris le .md, résume-le en 5 lignes maximum dans le
-chat, puis demande « Je passe à l'étape suivante ? ».
-</format>
+Voici la feuille de route validée (process cible), à reprendre telle
+quelle, chaque ligne marquée « prévu » :
+6. Merge automatique du parent sur master si patch/mineure hors liste
+   sensible et vérification verte ; majeure ou sensible → MR draft.
+   [accord RSSI écrit requis]
+7. Release du parent via Alfred (API à obtenir, sinon notification et
+   clic manuel) ; master KO → revert + ticket Jira. [accord RSSI requis]
+8. Renovate ouvre une MR par microservice enfant, même vérification.
+9. Validation des enfants : tests automatiques ou approbation GitLab
+   des BA en recette ; sans réponse : relance puis Jira.
+10. Merge et release des enfants après validation.
+11-12. Vérification rouge → agent Diagnostic (IA, dépôt
+   remediation-agents) → correctif appliqué par les leviers secupdate
+   → re-vérification ; 2 essais maximum puis Jira.
+   [en cours : mode shadow ; application auto = accord RSSI requis]
+13. Ticket Jira par parent : « À livrer en production » quand parent
+   et enfants sont releasés, « En cours » sinon.
+Principe : le pipeline décide, l'IA explique et propose.
+Tout nouveau comportement est désactivé par défaut, activable par parent.
+Ajoute en plus, dans une sous-section « Déjà amorcé dans le code »,
+ce que tu as trouvé de partiel (remediation shadow, transitive,
+sensitive_libs…), avec le fichier source.
