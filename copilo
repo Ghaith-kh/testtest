@@ -1,22 +1,8 @@
-Voici la feuille de route validée (process cible), à reprendre telle
-quelle, chaque ligne marquée « prévu » :
-6. Merge automatique du parent sur master si patch/mineure hors liste
-   sensible et vérification verte ; majeure ou sensible → MR draft.
-   [accord RSSI écrit requis]
-7. Release du parent via Alfred (API à obtenir, sinon notification et
-   clic manuel) ; master KO → revert + ticket Jira. [accord RSSI requis]
-8. Renovate ouvre une MR par microservice enfant, même vérification.
-9. Validation des enfants : tests automatiques ou approbation GitLab
-   des BA en recette ; sans réponse : relance puis Jira.
-10. Merge et release des enfants après validation.
-11-12. Vérification rouge → agent Diagnostic (IA, dépôt
-   remediation-agents) → correctif appliqué par les leviers secupdate
-   → re-vérification ; 2 essais maximum puis Jira.
-   [en cours : mode shadow ; application auto = accord RSSI requis]
-13. Ticket Jira par parent : « À livrer en production » quand parent
-   et enfants sont releasés, « En cours » sinon.
-Principe : le pipeline décide, l'IA explique et propose.
-Tout nouveau comportement est désactivé par défaut, activable par parent.
-Ajoute en plus, dans une sous-section « Déjà amorcé dans le code »,
-ce que tu as trouvé de partiel (remediation shadow, transitive,
-sensitive_libs…), avec le fichier source.
+Oui, passe à l'étape 7, avec ces consignes :
+- Garde-fou « librairies sensibles » : écrire « mécanisme en place,
+  liste vide à ce jour (MR de remplissage prévue) ». Corrige aussi
+  03-garde-fous.md s'il laisse croire que la liste est remplie.
+- Garde la limite « parents séquentiels / un seul parent » visible
+  dans le README : c'est un point d'échelle à traiter.
+- Affiche les 5 points « À confirmer » dans le chat avant d'écrire
+  le README, pour que je réponde.
