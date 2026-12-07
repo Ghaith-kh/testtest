@@ -1,11 +1,13 @@
-Une précision sur le point 1 :
+Il manque une précision au point Anti-boucle :
 le gel (pas de recalcul ni de repush) ne s'applique que s'il existe
 une MR OUVERTE sur DAILY_BRANCH. Pas de MR ouverte (mergée ou fermée)
-→ comportement actuel : reconstruction depuis origin/<base> et
-force-with-lease, ce qui démarre une nouvelle MR avec un compteur à 0.
+→ comportement actuel (prepare_workspace + force-with-lease), qui
+démarre une nouvelle MR avec un compteur à 0.
+API MR en erreur → gel prudent + WARN.
 Log INFO dans les deux cas (« branche gelée : remédiation en cours,
 essai n/max » ou « nouvelle branche »).
-Tests : MR ouverte + commit de remédiation → gel ; MR fermée + branche
-restante avec trailers → reconstruction ; API MR en erreur → gel
-prudent + WARN.
-Le reste est validé. Montre le diff avant de l'appliquer.
+Tests : MR ouverte + commit de remédiation → gel, aucun push ;
+MR fermée + branche restante avec trailers → reconstruction ;
+API MR en erreur → gel + WARN ;
+MR ouverte sans commit de remédiation → comportement actuel inchangé.
+Montre le diff avant de l'appliquer.
