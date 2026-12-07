@@ -1,0 +1,48 @@
+﻿N°,Titre,Description,Type,Statut,Étape,Epic,Dépend de,DCP dans ce ticket ?,Epic Name
+E1,[renovate-pay] Bot de remédiation automatique des CVE Maven,"Objectif : corriger automatiquement les vulnérabilités (CVE) des microservices Paiements, du scan Xray jusqu'à la mise en production, sans intervention manuelle quand le risque est faible.
+Fonctionnement : un job GitLab CI par POM parent scanne les enfants, corrige le parent, vérifie les enfants et ouvre une MR. Les étapes suivantes automatisent merge, release, mise à jour des enfants et suivi Jira.
+Principes : le pipeline décide, l'IA explique et propose ; toute correction est re-vérifiée par un build réel ; tout nouveau comportement est désactivé par défaut et activable par parent.",Epic,En cours,1-13,,,Non,[renovate-pay] Bot de remédiation automatique des CVE Maven
+1,Scan Xray et correction automatique du POM parent,"Contexte : chaque POM parent porte les versions de ses microservices enfants ; c'est le bon endroit pour corriger les CVE une seule fois.
+Réalisé : job xray par parent (parallel:matrix) qui lance jf audit --mvn sur les enfants, puis corrige le parent via 3 leviers : montée de la dépendance directe, surcharge d'une propriété du BOM, épinglage dans dependencyManagement. CVE directes et transitives couvertes. Jamais d'exclusion automatique ; librairies sensibles et montées majeures non appliquées. Configuration : parents.json, property_rules.json, sensitive_libs.json.
+CA : rapport de CVE par parent ; leviers couverts par des tests unitaires (stage unit_tests, rapport JUnit).",Story,Terminé,1-2,E1,,Non,
+2,"Contrôle du parent, MR et vérification des enfants","Contexte : une correction n'a de valeur que si le parent et ses enfants compilent et que les CVE disparaissent réellement.
+Réalisé : mvn -B verify du parent (correctifs réessayés un par un en cas d'échec), commit « Xray Security Bot » sur deps/daily-security-update et une MR par parent. Vérification par SHA : build réel des enfants (verify -DskipITs, sans install/deploy), re-audit Xray, note de synthèse et statut cve-verification dans la MR, résumé dans le log et dans summary.md. Pilote : fraudempa-pom-parent.
+CA : statut vert/rouge visible dans chaque MR.",Story,Terminé,3-5,E1,1,Non,
+3,Rapport verification.json et archivage des rapports,"Contexte : l'agent Diagnostic a besoin d'une entrée structurée, et les rapports doivent servir de preuve d'audit (DORA).
+À faire : l'étape de vérification écrit reports/<parent>/verification.json (résultat du build, re-audit, extrait de log, identifiants CI : pipeline, job, SHA). Le répertoire est vidé en début de job, transmis par artifacts + needs, puis archivé dans un dépôt Artifactory generic immuable ; resource_group par parent.
+CA : JSON conforme au contrat lu par l'agent ; rapports retrouvables par pipeline_id.",Story,À faire,5,E1,2,Non,
+4,Application en shadow des correctifs proposés par le Diagnostic,"Contexte : avant toute automatisation, il faut mesurer si les correctifs proposés par l'IA sont applicables et corrects.
+À faire : lire diagnostics.json et appliquer chaque correctif avec les leviers secupdate existants sur une copie de travail : diff, mvn verify, aucun commit ni push. Statut par correctif : APPLIQUE_SHADOW, REFUSE, LEVIER_INTROUVABLE ou VERIFY_KO.
+CA : rapport shadow par parent ; aucune modification du dépôt possible.",Story,À faire,11-12,E1,"3, 11",Non,
+5,Merge automatique du parent sur master,"Contexte : supprimer l'action manuelle pour les correctifs à faible risque, avec l'accord écrit de la RSSI.
+À faire : merge automatique si montée patch ou mineure, hors liste sensible, et vérification verte ; sinon MR en draft. Compléter sensitive_libs.json (Jackson 3, Hibernate, DB2, décision sur Spring). Activable par parent.
+Prérequis : accord écrit RSSI étendu au merge sur master.
+CA : règles testées ; chaque merge tracé au nom du bot.",Story,À faire,6,E1,2,Non,
+6,Release automatique du parent via Alfred,"Contexte : la nouvelle version du parent doit être publiée pour être consommée par les enfants.
+À faire : obtenir l'API de release Alfred (compte de service) et l'appeler après le merge ; à défaut, notifier l'équipe pour un clic sur Release. Si master est KO : revert automatique et ticket Jira.
+CA : version release du parent publiée et tracée.",Story,À faire,7,E1,5,Non,
+7,Mise à jour et validation des microservices enfants,"Contexte : chaque enfant doit monter sur la nouvelle version du parent sans régression métier.
+À faire : Renovate ouvre une MR par enfant, vérifiée comme le parent (build + re-audit). Validation par tests automatiques ou par les BA en recette (approbation GitLab). Sans réponse dans le délai convenu : relance, puis ticket Jira.
+CA : aucune MR enfant mergée sans validation.",Story,À faire,8-9,E1,6,Non,
+8,Merge et release des microservices enfants,"Contexte : dernière marche avant la mise en production.
+À faire : après validation, merge puis release Alfred de chaque enfant ; le déploiement PROD reste piloté par SOL et CA-GIP.
+CA : version release tracée pour chaque enfant.",Story,À faire,10,E1,7,Non,
+9,Boucle de correction automatique (phase 2),"Contexte : quand la vérification est rouge, appliquer le correctif proposé par le Diagnostic plutôt que d'attendre une intervention.
+À faire : Diagnostic → règles du pipeline → application par les leviers secupdate → commit sur la branche de la MR → re-vérification. 2 essais maximum, puis ticket Jira.
+Prérequis : mesure shadow concluante et accord écrit RSSI.
+CA : aucun correctif commité sans re-vérification verte.",Story,À faire,11-12,E1,"4, 12",Non,
+10,Ticket Jira de suivi par parent,"Contexte : donner une vue de livraison aux équipes sans qu'elles suivent les pipelines.
+À faire : un ticket par parent et par analyse, créé et mis à jour par règles : « À livrer en production » quand le parent et tous les enfants sont releasés, « En cours » sinon.
+CA : ticket créé et mis à jour sans action manuelle.",Story,À faire,13,E1,8,Non,
+E2,[remediation-agents] Agent Diagnostic IA,"Objectif : expliquer pourquoi une vérification est rouge et proposer un correctif structuré, sans jamais modifier le code. Un seul agent IA ; la correction reste appliquée et re-vérifiée par le pipeline.
+Stack : Spring Boot 4, Java 25, architecture hexagonale, application CLI lancée en job CI. LLM autorisé : GitHub Copilot.",Epic,En cours,11-12,,,Non,[remediation-agents] Agent Diagnostic IA
+11,Agent Diagnostic sécurisé et testé,"Contexte : l'IA doit rester dans un cadre maîtrisé (aucun outil, aucune action, preuves vérifiées).
+Réalisé : lecture de verification.json, production de diagnostics.json (faits recopiés par le code, analyse par l'IA). Moteur Copilot sans outils ni permissions, log masqué avant envoi, prompts et réponses audités. Garde-fous : preuves vérifiées dans le log, correctif typé, rejet des versions inférieures, exclusions et skipTests, repli NON_ANALYSE. Désactivé par défaut. Banc de 3 scénarios de référence.
+CA : tests verts, aucun secret dans les prompts audités.",Story,Terminé,11,E2,,Non,
+12,Industrialisation de l'agent en shadow,"Contexte : faire tourner l'agent sur de vrais cas pour mesurer sa fiabilité avant toute automatisation.
+À faire : CI du dépôt et release via Alfred ; job remediation_diagnostic après une vérification rouge, en mode SHADOW, activable par parent et non bloquant ; lancer le banc sur le runner ; mesurer taux de diagnostics exploitables, statuts shadow, durée.
+CA : bilan chiffré présenté à la RSSI.",Story,À faire,11,E2,"3, 11",Non,
+E3,[Généralisation] Extension du bot à toute la banque,"Objectif : permettre aux autres équipes d'utiliser le bot en autonomie, avec une responsabilité claire sur chaque parent.",Epic,À faire,'-,,,Non,[Généralisation] Extension du bot à toute la banque
+13,Onboarding self-service d'un POM parent,"Contexte : ajouter un parent ne doit pas demander d'éditer la configuration à la main.
+À faire : bloc propriétaire obligatoire par parent (équipe, projet Jira, file d'assignation), job rejeté s'il manque ; interface Spring qui génère l'entrée parents.json et ouvre une MR revue par un humain. Vérifier les fonctionnalités du tier GitLab (approbations, règles de merge).
+CA : un parent ajouté sans éditer le JSON.",Story,À faire,'-,E3,,Non,
