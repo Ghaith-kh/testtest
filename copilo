@@ -1,8 +1,12 @@
-A, avec en plus :
-- une ligne de synthèse dans le log (mêmes compteurs) ;
-- dans summary.md, une ligne par enfant : enfant, statut, décision
-  commit, motif, attempt/max, fix_key ;
-- écriture fail-safe : une erreur d'écriture du summary est loggée
-  en WARN et ne change aucune décision ;
-- pas de modification de pipeline.py ni du .gitlab-ci.yml
-  (l'ajout aux artifacts sera fait à l'étape 6).
+Ni A ni B ni C : 3e valeur de décision "COUVERT".
+- 1er enfant (tri par nom) : PRET_A_COMMITER.
+- Enfants avec la même fix_key : decision "COUVERT",
+  motif "même correctif que <enfant retenu>", champ
+  "covered_by": "<enfant retenu>", même attempt et fix_key.
+- COUVERT n'est pas un refus : compteur séparé dans le log et
+  summary.md (PRET_A_COMMITER / COUVERT / COMMIT_REFUSE).
+- Un seul commit sera produit à l'étape 4 (uniquement pour
+  PRET_A_COMMITER).
+- Fix_key différente : COMMIT_REFUSE "un seul correctif par essai"
+  (inchangé).
+- Test 8 : 1 PRET_A_COMMITER + 1 COUVERT ; test 9 inchangé.
