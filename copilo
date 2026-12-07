@@ -1,73 +1,13 @@
-<objectif>
-Étape 4 phase 2 de renovate-pay : en mode "commit", pour le candidat
-PRET_A_COMMITER (un seul par exécution), créer le commit réel
-« Xray Security Bot » sur la branche de la MR et le pousser. Les
-enfants COUVERT sont rattachés au même commit.
-</objectif>
-
-<regles>
-- Réutiliser les fonctions existantes de commit/push du bot (celles du
-  commit « Xray Security Bot » sur deps/daily-security-update) :
-  identité, remote authentifié, masquage. Ne pas recréer de mécanique.
-- Préparation dans parent_dir (clone) : branche locale créée depuis
-  origin/<mr_branch> ; vérifier que son SHA == source_sha (sinon
-  COMMIT_REFUSE "MR modifiée depuis l'analyse").
-- Contenu : rejouer le même levier secupdate sur le POM du clone, puis
-  comparer le diff obtenu au pom.diff vérifié en shadow (même
-  normalisation que le shadow) ; différent → COMMIT_REFUSE
-  "diff différent du diff vérifié", aucun commit.
-- Seul le pom.xml du parent est ajouté (git add <chemin exact>) ;
-  tout autre fichier modifié ou non suivi → COMMIT_REFUSE
-  "fichiers inattendus".
-- Message :
-  sujet : fix(security): <action> <groupId>:<artifactId> <version>
-          [remédiation <n>/<max>]
-  corps : 2-3 lignes (enfants concernés, cause en une ligne issue des
-          faits, pas du texte libre de l'IA)
-  trailers : build_trailers(attempt, fix_key, source_sha, pipeline_id,
-          job_id, diagnostic_url)
-- diagnostic_url : nouveau paramètre (CLI --diagnostic-url) ; absent
-  ou invalide (pas https) → COMMIT_REFUSE "lien diagnostic absent".
-- Push : git push origin HEAD:refs/heads/<mr_branch>, JAMAIS --force
-  ni --force-with-lease ; refus du remote → décision COMMIT_ECHEC,
-  motif = 1re ligne stderr masquée, pas de nouvel essai.
-- --no-push (CLI) : commit local seulement, pushed=false.
-- result.json, bloc commit : decision devient COMMITE | COMMIT_ECHEC |
-  COMMIT_REFUSE | COUVERT, + champs commit_sha, pushed ; COUVERT
-  reçoit le même commit_sha. Compteurs et summary.md mis à jour.
-- Fail-safe : toute exception → COMMIT_ECHEC ou COMMIT_REFUSE avec
-  motif, jamais propagée ; aucun secret ni URL avec jeton dans les
-  logs, motifs ou result.json.
-- Modes shadow/off : AUCUNE commande git d'écriture (vérifié par test).
-</regles>
-
-<contraintes>
-- Pas de réécriture ; ajouts ciblés ; bibliothèque standard ;
-  subprocess avec liste d'arguments, timeout, sans shell.
-- Tests unittest avec un dépôt "origin" bare temporaire + un clone
-  (config git locale uniquement, skipUnless git) :
-  1. succès → commit sur origin/<mr>, auteur Xray Security Bot,
-     trailers relus par read_attempts (attempt 1) ;
-  2. 2e exécution → attempt 2 ; 3e → "essais épuisés (2/2)" ;
-  3. origin/<mr> a bougé entre l'analyse et le commit → refus,
-     origin inchangé ;
-  4. diff différent du pom.diff → refus, aucun commit ;
-  5. fichier inattendu dans le clone → refus ;
-  6. --diagnostic-url absente → refus ;
-  7. --no-push → commit local, origin inchangé, pushed=false ;
-  8. push rejeté (hook pre-receive dans le bare) → COMMIT_ECHEC ;
-  9. COUVERT → même commit_sha ;
-  10. mode shadow → HEAD local et origin inchangés ;
-  11. aucun jeton/URL authentifiée dans result.json et les logs.
-- Tous les tests restent verts. Branche feat/remediation-commit.
-- Aucun secret ; URL de test https://example.invalid/...
-</contraintes>
-
-<format>
-1. Commence par un plan court : fonctions existantes réutilisées
-   (noms et fichiers), nouvelles fonctions, paramètres CLI, bloc
-   result.json. Attends ma validation.
-2. Travaille dans la copie de travail, montre le diff complet
-   AVANT application, attends ma validation.
-3. Termine par la commande de test et le total attendu.
-</format>
+Validé, avec 2 ajustements avant de reporter dans le dépôt :
+1. Push : ne pas faire `git push origin` brut. Réutilise la fonction
+   ou le remote authentifié qu'utilise déjà le bot pour pousser
+   deps/daily-security-update (publish.py / runtime.py), avec le
+   même masquage. Toujours sans --force ni --force-with-lease, avec
+   timeout. Montre-moi le nom de la fonction réutilisée. S'il n'en
+   existe pas, arrête-toi et dis-le-moi.
+2. valid_diagnostic_url : en plus de https, l'hôte doit être égal à
+   l'hôte de JF_URL (config existante) ; JF_URL absent → refus
+   "lien diagnostic absent". Test ajouté : https vers un autre hôte →
+   refus.
+Ensuite, reporte dans le dépôt sans commit et donne-moi le diff
+de ces 2 points seulement.
