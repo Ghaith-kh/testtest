@@ -1,8 +1,12 @@
-Oui, passe à l'étape 7, avec ces consignes :
-- Garde-fou « librairies sensibles » : écrire « mécanisme en place,
-  liste vide à ce jour (MR de remplissage prévue) ». Corrige aussi
-  03-garde-fous.md s'il laisse croire que la liste est remplie.
-- Garde la limite « parents séquentiels / un seul parent » visible
-  dans le README : c'est un point d'échelle à traiter.
-- Affiche les 5 points « À confirmer » dans le chat avant d'écrire
-  le README, pour que je réponde.
+Avant tout commit :
+1. Récupère l'ancien README avec git show HEAD:README.md.
+2. Déplace son contenu utile dans docs/readme/07-exploitation-avancee.md :
+   dépannage, création du schedule, certificat CA, format de repo_list,
+   et toute procédure absente des fichiers 01 à 06.
+   Reprends le texte tel quel ; ne corrige que ce qui contredit le code.
+3. Supprime les doublons avec 05-configuration.md (garde la version
+   la plus à jour et indique la source).
+4. Ajoute dans README.md un lien « Exploitation avancée et dépannage ».
+5. Liste dans le chat ce que tu as gardé, fusionné ou abandonné,
+   et pourquoi.
+Montre le diff, puis STOP.
