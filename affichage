@@ -1,50 +1,40 @@
-<objectif>
-Rendre la sortie du job xray_security_update lisible dans GitLab CI : tests
-silencieux, sections repliables par parent et par étape, et un résumé final clair.
-Aucun changement fonctionnel : mêmes correctifs, mêmes MR, mêmes décisions.
-</objectif>
+Bonjour,
 
-<regles>
-- Analyse d'abord le logging existant (configuration du logger, format des lignes
-  "HH:MM:SS LEVEL", fonction qui exécute et loggue les commandes "$ ...") et
-  étends-le : pas de second système de log.
-- Python 3, bibliothèque standard uniquement.
-- Plan puis diff avant application. Tous les tests restent verts.
-- Garder le masquage des secrets existant ([MASKED]) sur toutes les sorties.
-</regles>
+Merci pour ton retour et pour avoir pris le temps de contacter Ombeline afin d'étudier ma situation.
 
-<contraintes>
-1. Tests silencieux :
-   - aucun log applicatif dans la sortie de `python3 -m unittest discover` :
-     utiliser self.assertLogs(...) dans les tests qui vérifient un message, et
-     désactiver le logging dans les autres (setUp/tearDown ou base de test commune) ;
-   - la sortie CI des tests ne doit contenir que la progression et "OK".
-2. Sections repliables GitLab :
-   - helper (context manager) ci_section(name, title, collapsed=True) qui écrit
-     les marqueurs section_start/section_end GitLab (timestamp Unix, \r\033[0K) ;
-   - désactivé automatiquement hors CI (variable GITLAB_CI absente) ;
-   - une section par parent, contenant des sous-sections : renovate, clone,
-     audit, fixes, verify, verification, merge_request ;
-   - les sections restent dépliées (collapsed=False) si l'étape est en erreur
-     ou en warning, pour voir le problème immédiatement.
-3. Résumé final :
-   - à la fin du job, un tableau texte aligné, un parent par ligne : parent,
-     microservices scannés, CVE détectées, correctifs appliqués / annulés,
-     verify (OK/KO + durée), vérification (OK/KO/désactivée), MR (lien ou "aucune") ;
-   - même contenu écrit en Markdown dans reports/summary.md (artefact existant
-     reports/) ;
-   - pas de couleurs ANSI dans le fichier, couleurs autorisées en console
-     (vert OK, rouge KO) uniquement si GITLAB_CI est présent.
-4. Format de log inchangé pour les lignes existantes (compatibilité avec ce que
-   l'équipe lit déjà).
-</contraintes>
+Après avoir approfondi les conditions réglementaires, je souhaiterais apporter quelques précisions concernant les différents dispositifs.
 
-<format>
-- Nouveau module (ex. scripts/secupdate/ci_output.py) + modifications minimales
-  aux points d'appel existants.
-- Tests unittest : ci_section en CI / hors CI, section dépliée en cas d'erreur,
-  rendu du résumé (texte et Markdown) sur 2 parents fictifs, absence d'ANSI dans
-  summary.md.
-- Commande de la suite complète et résultat attendu.
-- Branche feature/ci-output dédiée (partant de la branche à jour), commit atomique.
-</format>
+Tout d'abord, le dispositif « Talent » regroupe plusieurs catégories de titres de séjour, qui répondent à des critères différents : salarié qualifié, salarié d'une entreprise innovante, salarié en mission, carte bleue européenne, chercheur, porteur de projet, etc.
+
+1. Talent – Salarié qualifié
+
+Concernant le seuil salarial, le montant actuellement fixé est de 39 582 € brut annuels, et non 32 484 € comme indiqué dans le mail.
+
+Il faut également distinguer les différents parcours :
+
+- Le parcours classique « salarié qualifié » exige un diplôme de niveau master obtenu en France ou un diplôme spécifique labellisé par la Conférence des grandes écoles.
+- Le parcours « salarié d'une entreprise innovante » répond à des conditions particulières liées à l'entreprise et aux fonctions exercées.
+- Le parcours « salarié en mission » concerne notamment les mobilités intragroupe depuis une entreprise établie à l'étranger.
+
+Dans mon cas, je possède un diplôme d'ingénieur obtenu à ESPRIT en Tunisie, correspondant à un niveau Bac+5. Toutefois, il ne répond pas à la condition de diplôme obtenu en France du parcours classique.
+
+2. Talent – Carte bleue européenne
+
+Ce dispositif possède des conditions différentes. Contrairement au parcours classique de salarié qualifié, il n'impose pas nécessairement un diplôme obtenu en France.
+
+Il permet notamment de justifier d'un diplôme sanctionnant au moins trois années d'études supérieures, obtenu dans un établissement reconnu, ou, sous certaines conditions, d'une expérience professionnelle de niveau comparable.
+
+En revanche, le seuil salarial est plus élevé : 59 373 € brut annuels, pour un contrat d'au moins six mois.
+
+Mon diplôme d'ingénieur tunisien pourrait donc satisfaire au critère de qualification académique, sous réserve de la reconnaissance du diplôme et de l'établissement. Cependant, mon salaire fixe actuel de 53 000 € brut annuels reste inférieur au seuil requis.
+
+Pour faciliter la vérification, voici les deux références officielles :
+
+- Ministère de l'Intérieur : "Présentation des différentes catégories de titres Talent" (https://www.immigration.interieur.gouv.fr/limmigration-en-france/sejour-des-etrangers/limmigration-professionnelle-et-etudiante).
+- Service-Public : "Conditions détaillées des différentes catégories Talent et de la Carte bleue européenne" (https://www.service-public.gouv.fr/particuliers/vosdroits/F16922).
+
+Je souhaitais partager ces précisions afin que nous puissions disposer d'une vision commune des différentes possibilités et éviter de confondre les critères d'éligibilité propres à chaque titre.
+
+Merci encore pour ton aide et ton accompagnement.
+
+Bien cordialement,
