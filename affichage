@@ -1,51 +1,11 @@
-<objectif>
-Améliorer l'agent Diagnostic à partir du cas réel MR !26
-(RequireUpperBoundDeps, Spring Boot 4.1.1/4.1.3 mélangé) : meilleur
-extrait de log, contexte du POM parent fourni comme fait, nouvelle
-action MONTER_FRAMEWORK.
-</objectif>
-
-<regles>
-- Extraction du log (avant LogSanitizer) : d'abord TOUS les blocs
-  « Require upper bound dependencies error for … » avec leurs chemins,
-  puis les lignes [ERROR] restantes, puis la fin du log ; plafond total
-  inchangé ; blocs dédupliqués.
-- verification.json : lire le champ OPTIONNEL parent_context
-  (parent GAV, framework {family, version}, properties, bom_imports) ;
-  absent → comportement actuel. Il est recopié dans « faits » et dans
-  le prompt (section FAITS), jamais produit par l'IA.
-- Prompt : ajouter les règles
-  1. « RequireUpperBoundDeps » dans le log → categorie CONVERGENCE ;
-  2. versions mélangées d'un même framework → action MONTER_FRAMEWORK
-     (famille + version cible, même majeure), jamais un module seul ;
-  3. n'utiliser que des propriétés ou leviers présents dans
-     parent_context ; sinon correctif_propose = null.
-- Enum des actions : ajouter MONTER_FRAMEWORK {family, version}.
-- Garde-fous du parser : MONTER_FRAMEWORK rejeté si la version est
-  inférieure ou égale à parent_context.framework.version, si la majeure
-  diffère (correctif_rejete + motif), ou si la famille est absente de
-  parent_context.
-- Contrat diagnostics.json : additif uniquement (schema_version
-  inchangé) ; mettre à jour le test de contrat et la fixture.
-</regles>
-
-<contraintes>
-- Architecture hexagonale respectée (extraction et parser côté
-  domaine, aucune dépendance au SDK Copilot hors adaptateur).
-- Tests (mvn -B verify, sans appel IA) :
-  1. log où l'enforcer est en tête et 500 lignes suivent → tous les
-     blocs sont présents dans le texte envoyé ;
-  2. parent_context absent → comportement inchangé ;
-  3. MONTER_FRAMEWORK 4.1.1 → 4.1.3 accepté ; 4.1.1 → 5.0.0 rejeté ;
-  4. propriété inexistante dans parent_context → correctif rejeté ;
-  5. ajouter le cas MR !26 au banc de scénarios (live) : catégorie
-     CONVERGENCE et MONTER_FRAMEWORK spring-boot 4.1.3 attendus.
-- Aucun secret ; branche dédiée.
-</contraintes>
-
-<format>
-1. Plan court (classes touchées, format de parent_context). Attends ma
-   validation.
-2. Diff avant application.
-3. mvn -B verify vert.
-</format>
+1. Marqueur secupdate: reconnu en plus de daily-security-update: → OK.
+2. CVE partielles → OK (on corrige dans la majeure, et la CVE qui
+   exige une majeure est signalée « décision humaine »). Pas de
+   « tout ou rien ».
+3. Enfants qui déclarent le module en dur → ST_CHILD → OK.
+4. Pins humains : les signaler AUSSI dans la description de MR (une
+   ligne « pins manuels conservés : G:A version »), car c'est
+   l'équipe qui doit agir.
+Vérifie que render.py, config.py, pipeline.py et
+config/framework_boms.json sont bien modifiés ou créés dans le dépôt
+(git status), sinon fais-le, puis relance les tests.
