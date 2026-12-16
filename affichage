@@ -1,11 +1,39 @@
-1. Marqueur secupdate: reconnu en plus de daily-security-update: → OK.
-2. CVE partielles → OK (on corrige dans la majeure, et la CVE qui
-   exige une majeure est signalée « décision humaine »). Pas de
-   « tout ou rien ».
-3. Enfants qui déclarent le module en dur → ST_CHILD → OK.
-4. Pins humains : les signaler AUSSI dans la description de MR (une
-   ligne « pins manuels conservés : G:A version »), car c'est
-   l'équipe qui doit agir.
-Vérifie que render.py, config.py, pipeline.py et
-config/framework_boms.json sont bien modifiés ou créés dans le dépôt
-(git status), sinon fais-le, puis relance les tests.
+<objectif>
+Le job remediation applique les correctifs sur un clone de master alors
+que diagnostics.json porte sur le SHA de tête de la MR. Résultat :
+REFUSE « checkout différent du SHA analysé » et « version actuelle
+introuvable » (épinglage présent seulement dans la branche de MR).
+Corriger le positionnement du clone, en shadow comme en commit.
+</objectif>
+
+<regles>
+- Avant toute application (remediation.py, mode shadow et commit) :
+  1. git fetch origin <mr_branch> (--mr-branch, déjà présent) ;
+  2. vérifier que sha de diagnostics.json == tête de origin/<mr_branch>,
+     sinon REFUSE « MR modifiée depuis l'analyse » pour tous les enfants ;
+  3. git checkout --detach <sha>.
+- Réutiliser la logique déjà écrite dans commit_candidate (fetch +
+  comparaison des SHA) au lieu de la dupliquer : l'extraire dans une
+  fonction commune.
+- mr_branch absent → REFUSE « branche de MR inconnue » (pas de repli sur
+  master).
+- La lecture de la version actuelle reste inchangée (verification.json,
+  puis POM au bon SHA, sinon REFUSE) ; ne jamais utiliser
+  dependance_en_cause.version_actuelle de l'IA.
+- .gitlab-ci.yml : vérifier que --mr-branch est bien passé au job
+  remediation (DAILY_BRANCH) et que le clone récupère cette branche.
+</regles>
+
+<contraintes>
+- Tests (dépôt bare + clone, git local) :
+  1. clone sur master + diagnostics sur le SHA de la MR → plus de motif
+     « checkout différent », version lue dans le POM de la MR ;
+  2. MR avancée depuis l'analyse → REFUSE « MR modifiée » ;
+  3. --mr-branch absent → REFUSE ;
+  4. mode commit inchangé (les tests existants restent verts).
+- Pas de réécriture, bibliothèque standard, aucun secret.
+</contraintes>
+
+<format>
+Plan court, diff avant application, puis suite complète.
+</format>
