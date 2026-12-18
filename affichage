@@ -1,44 +1,8 @@
-<objectif>
-Préparer l'essai 2 de la phase 2 sur fraudempa : mode commit SANS push.
-Le commit étant créé dans le clone du job puis détruit, l'exporter
-dans les artifacts pour pouvoir le vérifier.
-</objectif>
-
-<regles>
-- parents.json (branche feat/remediation-commit uniquement) :
-  fraudempa → "remediation": {"diagnostic": "shadow",
-  "apply": "commit", "max_attempts": 2}.
-- Quand un commit est créé (COMMITE, pushed ou non), écrire dans
-  reports/<parent>/remediation/<enfant>/ :
-  - commit.patch : sortie de git format-patch -1 <sha> --stdout
-    (message + trailers + diff) ;
-  - commit.json : {sha, subject, trailers (dict), files (liste),
-    pushed}.
-  Contenu passé par mask() ; aucune URL de remote ni jeton.
-- Contrôle de cohérence : le diff de commit.patch doit être identique
-  au pom.diff du shadow (même normalisation, unified_pom_diff) ;
-  sinon decision COMMIT_REFUSE « diff du commit différent du diff
-  vérifié » et pas de push.
-- Vérifier dans .gitlab-ci.yml que --no-push est bien passé quand
-  REMEDIATION_COMMIT_ENABLED != "true", et qu'aucune note MR n'est
-  publiée dans ce cas.
-- Rien d'autre ne change.
-</regles>
-
-<contraintes>
-- Tests (dépôt bare + clone, git local) :
-  1. --no-push → commit.patch et commit.json écrits, pushed=false,
-     origin inchangé, aucun appel GitLab ;
-  2. trailers présents dans commit.json (Remediation-Attempt,
-     Remediation-Fix, Remediation-Source-Sha, Remediation-Pipeline,
-     Remediation-Job, Remediation-Diagnostic) ;
-  3. diff du commit ≠ pom.diff → COMMIT_REFUSE ;
-  4. mode shadow → aucun commit.patch.
-- Bibliothèque standard, aucun secret, suite complète verte.
-</contraintes>
-
-<format>
-1. Plan court, attends ma validation.
-2. Diff avant application.
-3. Commande de test et total.
-</format>
+Plan validé, avec 2 précisions :
+1. Le contrôle des diffs se fait sur les données BRUTES ; mask() ne
+   s'applique qu'à l'écriture des fichiers (sinon mask pourrait
+   fausser la comparaison).
+2. Enfants COUVERT : pas de fichiers dupliqués, mais leur result.json
+   doit référencer commit_sha et covered_by (déjà le cas ? sinon
+   l'ajouter) pour qu'on retrouve le commit.patch de l'enfant porteur.
+Travaille sur feat/remediation-commit.
