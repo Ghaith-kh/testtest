@@ -1,32 +1,44 @@
 <objectif>
-REFUSE « version actuelle introuvable » pour une librairie gérée par un
-BOM hérité (cas réel : commons-lang3 3.20.0 géré par Spring Boot,
-absent du texte du POM parent). Lire la version effectivement gérée,
-de façon déterministe.
+Préparer l'essai 2 de la phase 2 sur fraudempa : mode commit SANS push.
+Le commit étant créé dans le clone du job puis détruit, l'exporter
+dans les artifacts pour pouvoir le vérifier.
 </objectif>
 
 <regles>
-- Ordre de résolution de la version actuelle (remediation.py) :
-  1. remaining_cves de verification.json (inchangé) ;
-  2. déclaration explicite dans le POM parent au SHA analysé (inchangé) ;
-  3. NOUVEAU : gestion effective → réutiliser la fonction existante
-     parse_effective_bom_properties (ou mvn help:effective-pom déjà
-     utilisé par les transitives) sur le parent au SHA analysé, et
-     lire la version de G:A dans dependencyManagement effectif ;
-  4. sinon REFUSE « version actuelle introuvable » (inchangé).
-- Jamais dependance_en_cause.version_actuelle (champ IA).
-- Si la version vient d'un BOM, le levier attendu est
-  SURCHARGER_PROPRIETE_BOM (propriété du BOM, ex. commons-lang3.version)
-  ou EPINGLER_DEPENDENCY_MANAGEMENT : laisser locate_target choisir,
-  comme pour les transitives ; tracer la source dans result.json
-  ("version_source": "cves" | "pom" | "effective").
+- parents.json (branche feat/remediation-commit uniquement) :
+  fraudempa → "remediation": {"diagnostic": "shadow",
+  "apply": "commit", "max_attempts": 2}.
+- Quand un commit est créé (COMMITE, pushed ou non), écrire dans
+  reports/<parent>/remediation/<enfant>/ :
+  - commit.patch : sortie de git format-patch -1 <sha> --stdout
+    (message + trailers + diff) ;
+  - commit.json : {sha, subject, trailers (dict), files (liste),
+    pushed}.
+  Contenu passé par mask() ; aucune URL de remote ni jeton.
+- Contrôle de cohérence : le diff de commit.patch doit être identique
+  au pom.diff du shadow (même normalisation, unified_pom_diff) ;
+  sinon decision COMMIT_REFUSE « diff du commit différent du diff
+  vérifié » et pas de push.
+- Vérifier dans .gitlab-ci.yml que --no-push est bien passé quand
+  REMEDIATION_COMMIT_ENABLED != "true", et qu'aucune note MR n'est
+  publiée dans ce cas.
+- Rien d'autre ne change.
 </regles>
 
 <contraintes>
-- Tests : librairie gérée par le BOM du parent, absente du POM →
-  version trouvée via effective, APPLIQUE_SHADOW ; effective
-  illisible → REFUSE ; cas existants inchangés.
-- Réutiliser l'existant, aucun nouvel appel réseau inutile, aucun secret.
+- Tests (dépôt bare + clone, git local) :
+  1. --no-push → commit.patch et commit.json écrits, pushed=false,
+     origin inchangé, aucun appel GitLab ;
+  2. trailers présents dans commit.json (Remediation-Attempt,
+     Remediation-Fix, Remediation-Source-Sha, Remediation-Pipeline,
+     Remediation-Job, Remediation-Diagnostic) ;
+  3. diff du commit ≠ pom.diff → COMMIT_REFUSE ;
+  4. mode shadow → aucun commit.patch.
+- Bibliothèque standard, aucun secret, suite complète verte.
 </contraintes>
 
-<format>Plan court, diff avant application, suite complète.</format>
+<format>
+1. Plan court, attends ma validation.
+2. Diff avant application.
+3. Commande de test et total.
+</format>
