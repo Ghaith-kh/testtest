@@ -1,31 +1,26 @@
-Analyse ce projet (microservice Spring Boot WSCTXD01) pour diagnostiquer et tester l'erreur de production suivante :
+<objectif>
+Rendre l'essai 2 possible : aujourd'hui « apply: commit » sans
+REMEDIATION_COMMIT_ENABLED retombe en shadow, et --no-push dépend de
+cette même variable : le mode commit sans push est inaccessible.
+</objectif>
 
-ResourceAccessException: I/O error on POST request for ".../WSIPKE04/emission/feasibility": Timeout deadline: 180000 MILLISECONDS
-Cause racine : org.apache.hc.core5.http.ConnectionRequestTimeoutException, levée dans InternalExecRuntime.acquireEndpoint.
-Chemin d'appel : FundsTransferController.fundsTransferPost -> mainTreatment -> checkFeasibility -> FeasibilityServiceImpl.getFeasibility (ligne 86, restTemplate.postForEntity).
+<regles>
+- Deux variables CI distinctes, défaut "false" :
+  - REMEDIATION_COMMIT_ENABLED : autorise le mode commit (inchangé,
+    resolve_apply_mode) ;
+  - REMEDIATION_PUSH_ENABLED (nouvelle) : autorise le push.
+- .gitlab-ci.yml (job remediation) : --no-push si
+  REMEDIATION_PUSH_ENABLED != "true" (au lieu de COMMIT_ENABLED).
+- Combinaisons :
+  apply=commit + COMMIT=false             → shadow + WARN (inchangé)
+  apply=commit + COMMIT=true + PUSH=false → commit local, --no-push
+  apply=commit + COMMIT=true + PUSH=true  → commit + push + note MR
+  PUSH=true sans COMMIT=true              → sans effet + WARN
+</regles>
 
-Hypothèse : la requête n'est jamais partie, parce que le pool de connexions HttpClient 5 est épuisé.
+<contraintes>
+- Tests : les 4 combinaisons ; test du .gitlab-ci.yml mis à jour.
+- Pas d'autre changement ; aucun secret ; suite complète verte.
+</contraintes>
 
-Étapes :
-
-1. Lis d'abord le code, sans rien modifier :
-   - trouve où le RestTemplate est créé (classe @Configuration, bean, builder) et dis-moi les valeurs actuelles de maxTotal, maxPerRoute et des timeouts (connectionRequestTimeout, connectTimeout, responseTimeout) ;
-   - lis FeasibilityServiceImpl et cherche ce qui pourrait empêcher une connexion de revenir au pool (réponse non consommée, stream non fermé, exception mal gérée) ;
-   - regarde application*.properties/yml pour l'URL de WSIPKE04 et les timeouts.
-   Fais-moi un résumé de ce que tu as trouvé avant de continuer.
-
-2. Écris un test d'intégration JUnit 5 avec WireMock :
-   - il simule /WSIPKE04/emission/feasibility avec un délai de 10 s ;
-   - il lance plus d'appels en parallèle que maxPerRoute ;
-   - il reproduit la ConnectionRequestTimeoutException, avec un connectionRequestTimeout court surchargé pour le test.
-   Ajoute les dépendances Maven ou Gradle manquantes, selon ce que le projet utilise.
-
-3. Ajoute un test qui montre comment récupérer le statut et le corps de la réponse : 200, 4xx/5xx (HttpStatusCodeException) et timeout (ResourceAccessException, sans statut).
-
-4. Propose la correction :
-   - configuration du pool et des timeouts, avec la justification des valeurs ;
-   - un ClientHttpRequestInterceptor qui loggue l'URL, le statut, la durée et le corr_id ;
-   - les niveaux de logs DEBUG pour suivre le pool.
-   Vérifie ensuite que le test de l'étape 2 passe.
-
-Règles : lance les tests après chaque étape, ne modifie pas le code métier sans me demander, et explique en français, brièvement.
+<format>Plan court, diff avant application, commande de test et total.</format>
