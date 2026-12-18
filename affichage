@@ -1,16 +1,31 @@
-Validé pour l'étape 2, avec ce périmètre :
-1. git config --global core.autocrlf false dans le job remediation
-   (pas remediation_e2e) + git -C <clone> config core.autocrlf false
-   après le clone (rt.git, comme les autres appels).
-2. Contrôle post-commit STRICT : les octets du blob commité
-   (git show <sha>:pom.xml) doivent être identiques aux octets du POM
-   écrit par le levier ; sinon COMMIT_REFUSE « fins de ligne modifiées
-   au commit ». Retirer la normalisation CRLF/LF que tu avais ajoutée.
-3. POM d'origine aux fins de ligne MIXTES (CRLF et LF) → REFUSE
-   « fins de ligne mixtes dans le POM : correction manuelle » dès le
-   shadow, avant tout levier (pas de réécriture globale).
-4. Tests : fixer core.autocrlf false dans les clones de test ;
-   cas POM CRLF → seules les lignes du correctif changent, en CRLF ;
-   POM LF → idem en LF ; POM mixte → REFUSE ; blob commité différent
-   (simulé) → COMMIT_REFUSE.
-Montre le diff avant application, puis la suite complète.
+Analyse ce projet (microservice Spring Boot WSCTXD01) pour diagnostiquer et tester l'erreur de production suivante :
+
+ResourceAccessException: I/O error on POST request for ".../WSIPKE04/emission/feasibility": Timeout deadline: 180000 MILLISECONDS
+Cause racine : org.apache.hc.core5.http.ConnectionRequestTimeoutException, levée dans InternalExecRuntime.acquireEndpoint.
+Chemin d'appel : FundsTransferController.fundsTransferPost -> mainTreatment -> checkFeasibility -> FeasibilityServiceImpl.getFeasibility (ligne 86, restTemplate.postForEntity).
+
+Hypothèse : la requête n'est jamais partie, parce que le pool de connexions HttpClient 5 est épuisé.
+
+Étapes :
+
+1. Lis d'abord le code, sans rien modifier :
+   - trouve où le RestTemplate est créé (classe @Configuration, bean, builder) et dis-moi les valeurs actuelles de maxTotal, maxPerRoute et des timeouts (connectionRequestTimeout, connectTimeout, responseTimeout) ;
+   - lis FeasibilityServiceImpl et cherche ce qui pourrait empêcher une connexion de revenir au pool (réponse non consommée, stream non fermé, exception mal gérée) ;
+   - regarde application*.properties/yml pour l'URL de WSIPKE04 et les timeouts.
+   Fais-moi un résumé de ce que tu as trouvé avant de continuer.
+
+2. Écris un test d'intégration JUnit 5 avec WireMock :
+   - il simule /WSIPKE04/emission/feasibility avec un délai de 10 s ;
+   - il lance plus d'appels en parallèle que maxPerRoute ;
+   - il reproduit la ConnectionRequestTimeoutException, avec un connectionRequestTimeout court surchargé pour le test.
+   Ajoute les dépendances Maven ou Gradle manquantes, selon ce que le projet utilise.
+
+3. Ajoute un test qui montre comment récupérer le statut et le corps de la réponse : 200, 4xx/5xx (HttpStatusCodeException) et timeout (ResourceAccessException, sans statut).
+
+4. Propose la correction :
+   - configuration du pool et des timeouts, avec la justification des valeurs ;
+   - un ClientHttpRequestInterceptor qui loggue l'URL, le statut, la durée et le corr_id ;
+   - les niveaux de logs DEBUG pour suivre le pool.
+   Vérifie ensuite que le test de l'étape 2 passe.
+
+Règles : lance les tests après chaque étape, ne modifie pas le code métier sans me demander, et explique en français, brièvement.
