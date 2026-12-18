@@ -1,8 +1,39 @@
-Plan validé, avec 2 précisions :
-1. Le contrôle des diffs se fait sur les données BRUTES ; mask() ne
-   s'applique qu'à l'écriture des fichiers (sinon mask pourrait
-   fausser la comparaison).
-2. Enfants COUVERT : pas de fichiers dupliqués, mais leur result.json
-   doit référencer commit_sha et covered_by (déjà le cas ? sinon
-   l'ajouter) pour qu'on retrouve le commit.patch de l'enfant porteur.
-Travaille sur feat/remediation-commit.
+<objectif>
+Garantir que le commit de remédiation ne change pas les fins de ligne
+du pom.xml du parent (sinon diff de tout le fichier dans la MR). Vérifier
+d'abord ce qui existe, puis corriger seulement si nécessaire.
+</objectif>
+
+<regles>
+- Étape 1, en LECTURE SEULE : dis-moi
+  a) où le clone du parent est fait pour le job remediation (fichier:ligne,
+     .gitlab-ci.yml ou Python) ;
+  b) si core.autocrlf (ou .gitattributes, ou une normalisation des fins
+     de ligne) est déjà géré quelque part pour ce clone ;
+  c) comment apply_change / le marqueur écrivent le POM (préservation des
+     fins de ligne d'origine ?).
+  Ne modifie rien à cette étape. Attends ma validation.
+- Étape 2, seulement si ce n'est pas géré :
+  - dans le job remediation (pas remediation_e2e), ajouter en tête du
+    script : git config --global core.autocrlf false ;
+  - côté Python, juste après le clone du parent : git -C <clone> config
+    core.autocrlf false (liste d'arguments, timeout, comme les autres
+    appels git) ;
+  - contrôle avant commit : le diff du commit ne doit toucher que les
+    lignes modifiées par le levier ; si le nombre de lignes modifiées
+    dépasse celui de pom.diff → COMMIT_REFUSE « fins de ligne modifiées ».
+- Ne pas toucher au job remediation_e2e.
+</regles>
+
+<contraintes>
+- Tests : POM en CRLF dans le dépôt → le commit ne modifie que les lignes
+  du correctif (fins de ligne CRLF conservées) ; POM en LF → idem ;
+  diff qui touche tout le fichier → COMMIT_REFUSE.
+- Bibliothèque standard, aucun secret, suite complète verte.
+</contraintes>
+
+<format>
+1. Réponse de l'étape 1 (constat, fichier:ligne). Attends ma validation.
+2. Si nécessaire : plan, puis diff avant application.
+3. Commande de test et total.
+</format>
