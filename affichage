@@ -1,6 +1,20 @@
-Le run fautif est 17024832 (pas 17017107). Avant ce run, origin/deps/daily-security-update
-portait le commit 3e2effd avec le trailer Remediation-Attempt: 1 (pushed:true),
-MR !26 ouverte. Le run a fait push --force-with-lease sans log "gelée".
-Ajoute des logs DEBUG avant la décision de gel : base_ref, head_ref, SHA résolus,
-nombre de trailers lus, nombre de MR ouvertes trouvées, valeur de la condition.
-Applique (1) en plus. Plan et diff avant application, tests verts.
+<objectif>
+Empêcher Renovate de recréer deps/daily-security-update quand un commit de
+remédiation y a été poussé (cause : Renovate recrée la branche à chaque run,
+le commit Remediation-Attempt disparaît avant le job xray).
+</objectif>
+<regles>
+- Après un push réussi en mode commit (remediation.py, pushed=true), ajouter
+  le label "stop-updating" à la MR ciblée (API GitLab, même client que la note).
+- Vérifier dans global_renovate.json que stopUpdatingLabel vaut
+  "stop-updating" (défaut Renovate) ; sinon le déclarer explicitement.
+- Échec de pose du label : WARN, pas d'exception, champ "label_applied"
+  dans result.json.
+- Ne pas modifier rebaseWhen ni gitIgnoredAuthors.
+</regles>
+<contraintes>
+Plan et diff avant application. Bibliothèque standard. Tests : label posé si
+pushed=true, non posé si --no-push, erreur API → WARN. Tous les tests verts.
+Branche feat/remediation-commit.
+</contraintes>
+<format>Plan court, puis diff.</format>
