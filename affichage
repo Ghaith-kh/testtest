@@ -1,21 +1,6 @@
-<objectif>
-Le gel de deps/daily-security-update ne se déclenche pas : le run a fait
-push --force-with-lease et écrasé le commit du bot (trailers Remediation-*).
-Trouver pourquoi et corriger.
-</objectif>
-<regles>
-- Dans pipeline.py (process_parent), montre-moi d'abord où read_attempts est
-  appelé et avec quels base_ref et head_ref, par rapport au reset/rebuild de
-  la branche.
-- Le gel doit être décidé AVANT toute reconstruction, en lisant
-  read_attempts(repo, "origin/<base>", "origin/<daily_branch>") après fetch.
-- Si gel : aucun reset, aucun commit, aucun push ; log INFO
-  "branche <daily_branch> gelée : N essai(s) de remédiation".
-</regles>
-<contraintes>
-Plan et diff avant application. Bibliothèque standard. Ajoute un test :
-branche distante avec un commit portant Remediation-Attempt + 1 MR ouverte
-→ aucun push. Tous les tests verts. Branche feat/remediation-commit.
-</contraintes>
-<format>Cause en 2 lignes, puis diff.</format>
-</objectif>
+Le run fautif est 17024832 (pas 17017107). Avant ce run, origin/deps/daily-security-update
+portait le commit 3e2effd avec le trailer Remediation-Attempt: 1 (pushed:true),
+MR !26 ouverte. Le run a fait push --force-with-lease sans log "gelée".
+Ajoute des logs DEBUG avant la décision de gel : base_ref, head_ref, SHA résolus,
+nombre de trailers lus, nombre de MR ouvertes trouvées, valeur de la condition.
+Applique (1) en plus. Plan et diff avant application, tests verts.
