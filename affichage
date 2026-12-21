@@ -1,26 +1,21 @@
 <objectif>
-Rendre l'essai 2 possible : aujourd'hui « apply: commit » sans
-REMEDIATION_COMMIT_ENABLED retombe en shadow, et --no-push dépend de
-cette même variable : le mode commit sans push est inaccessible.
+Le gel de deps/daily-security-update ne se déclenche pas : le run a fait
+push --force-with-lease et écrasé le commit du bot (trailers Remediation-*).
+Trouver pourquoi et corriger.
 </objectif>
-
 <regles>
-- Deux variables CI distinctes, défaut "false" :
-  - REMEDIATION_COMMIT_ENABLED : autorise le mode commit (inchangé,
-    resolve_apply_mode) ;
-  - REMEDIATION_PUSH_ENABLED (nouvelle) : autorise le push.
-- .gitlab-ci.yml (job remediation) : --no-push si
-  REMEDIATION_PUSH_ENABLED != "true" (au lieu de COMMIT_ENABLED).
-- Combinaisons :
-  apply=commit + COMMIT=false             → shadow + WARN (inchangé)
-  apply=commit + COMMIT=true + PUSH=false → commit local, --no-push
-  apply=commit + COMMIT=true + PUSH=true  → commit + push + note MR
-  PUSH=true sans COMMIT=true              → sans effet + WARN
+- Dans pipeline.py (process_parent), montre-moi d'abord où read_attempts est
+  appelé et avec quels base_ref et head_ref, par rapport au reset/rebuild de
+  la branche.
+- Le gel doit être décidé AVANT toute reconstruction, en lisant
+  read_attempts(repo, "origin/<base>", "origin/<daily_branch>") après fetch.
+- Si gel : aucun reset, aucun commit, aucun push ; log INFO
+  "branche <daily_branch> gelée : N essai(s) de remédiation".
 </regles>
-
 <contraintes>
-- Tests : les 4 combinaisons ; test du .gitlab-ci.yml mis à jour.
-- Pas d'autre changement ; aucun secret ; suite complète verte.
+Plan et diff avant application. Bibliothèque standard. Ajoute un test :
+branche distante avec un commit portant Remediation-Attempt + 1 MR ouverte
+→ aucun push. Tous les tests verts. Branche feat/remediation-commit.
 </contraintes>
-
-<format>Plan court, diff avant application, commande de test et total.</format>
+<format>Cause en 2 lignes, puis diff.</format>
+</objectif>
