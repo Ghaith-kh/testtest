@@ -1,60 +1,7 @@
-<objectif>
-Enchaîner automatiquement les essais de remédiation et garder un rapport par
-essai. Après un push réussi (pushed=true), le job remediation déclenche un
-nouveau pipeline sur la même branche de renovate-pay, limité au PARENT
-concerné. Ce pipeline vérifie le nouveau SHA de la MR, puis relance
-remediation si la vérification est rouge. Chaque essai écrit ses fichiers
-dans reports/<parent>/attempt-<n>/.
-</objectif>
-
-<regles>
-Déclenchement
-- En fin de job remediation, seulement si décision = COMMITE et pushed=true.
-- API GitLab POST /projects/:id/trigger/pipeline avec CI_JOB_TOKEN,
-  ref = CI_COMMIT_REF_NAME, variables transmises :
-  REMEDIATION_CHAIN=true, PARENT=<parent>, REMEDIATION_ENABLED,
-  REMEDIATION_COMMIT_ENABLED, REMEDIATION_PUSH_ENABLED, REMEDIATION_MODE,
-  REMEDIATION_AGENTS_REF.
-- Aucun déclenchement si : --no-push, pushed=false, décision ≠ COMMITE,
-  ou essais > max_attempts.
-- Après l'essai 2 poussé : un dernier pipeline vérifie D, puis plus rien
-  (le compteur 2/2 bloque un 3e commit).
-- Erreur d'API → WARN masqué, jamais d'échec du job. Champs ajoutés à
-  result.json : "chain_triggered" (true/false), "chain_pipeline_id".
-
-.gitlab-ci.yml
-- Si REMEDIATION_CHAIN == "true" : renovate_pay ne tourne pas ; xray et
-  remediation ne tournent que pour $PARENT (matrix filtrée).
-- Le gel existant reste la protection de la branche (aucun changement).
-
-Artifacts par essai
-- reports/<parent>/attempt-<n>/ : verification.json, diagnostics.json,
-  result.json, pom.diff, commit.patch, commit.json, surefire/.
-  n = nombre d'essais lus dans les trailers + 1 au moment du commit.
-- Vérification après le dernier essai → reports/<parent>/final/.
-- summary.md : tableau des essais (n, SHA, correctif, décision, statut de
-  vérification, lien vers le pipeline), reconstruit depuis les trailers
-  Remediation-Pipeline et Remediation-Job.
-- Noms de fichiers inchangés dans chaque dossier (compatibilité avec
-  l'agent Diagnostic et les tests existants).
-- Le nettoyage de reports/<parent>/ en début de job ne doit pas supprimer
-  un dossier attempt-* produit plus tôt dans le même pipeline.
-</regles>
-
-<contraintes>
-- Plan et diff avant application.
-- Bibliothèque standard uniquement.
-- Aucun secret en clair : CI_JOB_TOKEN masqué dans les logs.
-- Tests :
-  - déclenché si pushed=true ;
-  - non déclenché si --no-push, refus ou 2/2 ;
-  - erreur API → WARN ;
-  - variables bien transmises ;
-  - renovate_pay absent si REMEDIATION_CHAIN=true ;
-  - dossiers attempt-1, attempt-2 et final créés ;
-  - summary.md liste les essais avec les liens.
-- Suite complète verte.
-- Branche feat/remediation-commit.
-</contraintes>
-
-<format>Plan court, puis diff.</format>
+Ne pas transmettre PARENT (écrase la matrice). Transmettre CHAIN_PARENT.
+Dans xray et remediation, première règle :
+  - if: '$REMEDIATION_CHAIN == "true" && $PARENT != $CHAIN_PARENT'
+    when: never
+Les autres jobs de la matrice ne sont pas créés ; seul le parent visé tourne.
+Valider avec CI Lint (comparaison de deux variables + variable de matrice
+dans rules:if).
