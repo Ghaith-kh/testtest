@@ -1,22 +1,23 @@
-Tests validés, avec un ajout : dans le test e), ajoute le sous-cas
-sync_motif prévu au plan (erreur avant _validate_diagnostic) ->
-categorie None, motif_codes [].
+Tests validés, passe au code.
 
-Passe au code, selon le plan :
-1. Crée scripts/secupdate/motifs.py : MotifCode(str, Enum) avec les trois
-   codes uniquement.
-2. Modifie remediation.py au minimum : normalisation de categorie, règle
-   ENVIRONNEMENT avant « correctif absent », info initialisé à chaque
-   diagnostic, deux champs ajoutés à result_payload.
-3. Dans result.json, écris des chaînes simples (MotifCode.X.value).
-4. Montre le diff complet du code et attends ma validation avant
+1. Dans test_remediation_motifs.py, ajoute au test e) le sous-cas
+   sync_motif prévu au plan (erreur avant _validate_diagnostic) ->
+   categorie None, motif_codes [].
+2. Crée scripts/secupdate/motifs.py : MotifCode(str, Enum) avec
+   CORRECTIF_ABSENT, ENVIRONNEMENT, CORRECTIF_REJETE uniquement.
+3. Modifie remediation.py au minimum : normalisation de categorie, règle
+   ENVIRONNEMENT avant « correctif absent » et avant tout levier, info
+   recréé à chaque diagnostic, champs categorie et motif_codes ajoutés à
+   result_payload.
+4. Dans result.json, écris des chaînes simples (MotifCode.X.value).
+5. Montre le diff complet du code et attends ma validation avant
    d'appliquer.
 
-Après validation :
-5. Lance d'abord test_remediation_motifs, test_remediation_commit et
+Après ma validation seulement :
+6. Lance test_remediation_motifs, test_remediation_commit et
    test_contrat_remediation.
-6. S'ils sont verts, lance la suite complète une seule fois et donne le
+7. S'ils sont verts, lance la suite complète une seule fois et donne le
    nombre de tests et le résultat.
 
-Ne modifie aucun autre test pour le faire passer, et aucun motif ou
+Ne modifie aucun autre test pour le faire passer, ni aucun motif ou
 statut existant. Ne commite pas et ne pousse pas.
