@@ -1,8 +1,16 @@
-git switch -c feat/jira-decision
-cd scripts/tests/fixtures/remediation
-cp diagnostics.json diagnostics_environnement.json
-git diff --no-index --stat diagnostics.json diagnostics_environnement.json
+Normalisation de categorie confirmée (strip + majuscules). Chaîne vide
+ou valeur non textuelle -> null. Ajoute ce cas au test d).
 
-git restore diagnostics.json
-cd -
-git status --short
+Ne passe pas encore au code :
+1. Lance toute la suite unittest actuelle et donne le nombre de tests et
+   le résultat. Si elle n'est pas verte, arrête-toi.
+2. Copie le brouillon dans scripts/tests/test_remediation_motifs.py et
+   ajoute les deux clés à SHADOW_RESULT_KEYS.
+3. Montre le diff complet des tests.
+4. Relance la suite. Les échecs attendus viennent uniquement de
+   categorie / motif_codes absents, pas d'une erreur d'import, de chemin
+   ou de fixture. Liste chaque test en échec avec son message.
+5. Arrête-toi et attends ma validation.
+
+Ne modifie pas remediation.py, ne crée pas motifs.py, ne commite pas et
+ne pousse pas.
