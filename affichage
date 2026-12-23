@@ -1,16 +1,22 @@
-Normalisation de categorie confirmée (strip + majuscules). Chaîne vide
-ou valeur non textuelle -> null. Ajoute ce cas au test d).
+Tests validés, avec un ajout : dans le test e), ajoute le sous-cas
+sync_motif prévu au plan (erreur avant _validate_diagnostic) ->
+categorie None, motif_codes [].
 
-Ne passe pas encore au code :
-1. Lance toute la suite unittest actuelle et donne le nombre de tests et
-   le résultat. Si elle n'est pas verte, arrête-toi.
-2. Copie le brouillon dans scripts/tests/test_remediation_motifs.py et
-   ajoute les deux clés à SHADOW_RESULT_KEYS.
-3. Montre le diff complet des tests.
-4. Relance la suite. Les échecs attendus viennent uniquement de
-   categorie / motif_codes absents, pas d'une erreur d'import, de chemin
-   ou de fixture. Liste chaque test en échec avec son message.
-5. Arrête-toi et attends ma validation.
+Passe au code, selon le plan :
+1. Crée scripts/secupdate/motifs.py : MotifCode(str, Enum) avec les trois
+   codes uniquement.
+2. Modifie remediation.py au minimum : normalisation de categorie, règle
+   ENVIRONNEMENT avant « correctif absent », info initialisé à chaque
+   diagnostic, deux champs ajoutés à result_payload.
+3. Dans result.json, écris des chaînes simples (MotifCode.X.value).
+4. Montre le diff complet du code et attends ma validation avant
+   d'appliquer.
 
-Ne modifie pas remediation.py, ne crée pas motifs.py, ne commite pas et
-ne pousse pas.
+Après validation :
+5. Lance d'abord test_remediation_motifs, test_remediation_commit et
+   test_contrat_remediation.
+6. S'ils sont verts, lance la suite complète une seule fois et donne le
+   nombre de tests et le résultat.
+
+Ne modifie aucun autre test pour le faire passer, et aucun motif ou
+statut existant. Ne commite pas et ne pousse pas.
