@@ -1,20 +1,29 @@
 <objectif>
-Empêcher Renovate de recréer deps/daily-security-update quand un commit de
-remédiation y a été poussé (cause : Renovate recrée la branche à chaque run,
-le commit Remediation-Attempt disparaît avant le job xray).
+Quand la vérification d'un enfant échoue, collecter la cause racine des tests
+en échec (target/surefire-reports) et l'ajouter à verification.json, pour que
+l'agent Diagnostic ait la pile d'erreur et pas seulement le résumé Maven.
 </objectif>
 <regles>
-- Après un push réussi en mode commit (remediation.py, pushed=true), ajouter
-  le label "stop-updating" à la MR ciblée (API GitLab, même client que la note).
-- Vérifier dans global_renovate.json que stopUpdatingLabel vaut
-  "stop-updating" (défaut Renovate) ; sinon le déclarer explicitement.
-- Échec de pose du label : WARN, pas d'exception, champ "label_applied"
-  dans result.json.
-- Ne pas modifier rebaseWhen ni gitIgnoredAuthors.
+- Dans local_maven.py (ou là où se fait la vérification des enfants) : après
+  un mvn verify KO, lire target/surefire-reports/*.txt de chaque module de
+  l'enfant ; ne garder que les fichiers avec Failures>0 ou Errors>0.
+- Par test en échec : nom de la classe de test, premier message d'erreur,
+  chaîne complète des "Caused by:" (la dernière = cause racine), et les
+  10 premières lignes de pile sous chaque Caused by.
+- Plafonds : 5 tests max par enfant, 8 000 caractères max par enfant,
+  troncature signalée ("… tronqué").
+- Masquer avec la fonction de masquage existante AVANT écriture.
+- verification.json : nouveau champ par enfant "test_failures":
+  [{"test", "message", "root_cause", "excerpt"}] ; liste vide si rien trouvé
+  ou dossier absent (jamais d'erreur bloquante, WARN seulement).
+- Copier aussi les fichiers bruts retenus dans
+  reports/<parent>/children/<enfant>/surefire/ (artifacts).
 </regles>
 <contraintes>
-Plan et diff avant application. Bibliothèque standard. Tests : label posé si
-pushed=true, non posé si --no-push, erreur API → WARN. Tous les tests verts.
-Branche feat/remediation-commit.
+Plan et diff avant application. Bibliothèque standard. Ne change pas la
+commande mvn ni le statut de la vérification. Tests : rapport avec Caused by
+imbriqués → root_cause = dernier ; aucun rapport → liste vide ; texte trop
+long → tronqué ; secret dans le rapport → masqué. Suite complète verte.
+Branche feat/remediation-commit (ou feat/diagnostic-evidence).
 </contraintes>
 <format>Plan court, puis diff.</format>
