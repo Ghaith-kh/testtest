@@ -1,4 +1,6 @@
-CHAIN_PARENT doit avoir exactement la valeur de $PARENT dans la matrice
-(même format que le parallel:matrix, pas le nom court résolu). Ajoute un
-test qui lit .gitlab-ci.yml et vérifie que la valeur transmise correspond
-à une entrée de la matrice.
+Il manque un point : CHAIN_PARENT doit avoir exactement la même valeur que
+$PARENT dans le parallel:matrix (même format, chemin complet si la matrice
+contient le chemin complet), pas le nom court résolu via parents.json.
+Sinon la règle $PARENT != $CHAIN_PARENT est toujours vraie et tous les jobs
+sont sautés. Ajoute un test qui lit .gitlab-ci.yml et vérifie que la valeur
+transmise correspond à une entrée de la matrice. Ensuite, implémente.
