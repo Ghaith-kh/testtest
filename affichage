@@ -1,15 +1,16 @@
-Plan validé sur le principe, à compléter avant approbation :
-1. La fixture diagnostics_environnement.json est maintenant fournie.
-   Vérifie que msfrdvopread et msfrdvop y sont présents. Ne la modifie pas
-   et n'en crée pas une autre.
-2. Ajoute au plan la liste de tous les motifs existants (fichier, ligne,
-   texte exact, statut associé), y compris ceux de la décision commit et
-   de attempts.py. Ne leur ajoute pas de code dans cette étape.
-3. result_payload doit toujours écrire "categorie" (null par défaut) et
+La branche feat/jira-decision est créée et la vraie fixture est déposée
+dans scripts/tests/fixtures/diagnostics_environnement.json. Vérifie que
+msfrdvopread et msfrdvop y sont présents ; ne la modifie pas et n'en crée
+pas d'autre.
+
+Complète le plan avant validation :
+1. Liste tous les motifs existants (fichier, ligne, texte exact, statut),
+   y compris décision commit et attempts.py, sans leur ajouter de code.
+2. result_payload écrit toujours "categorie" (null par défaut) et
    "motif_codes" ([] par défaut), même si l'erreur survient avant
    validate_diagnostic. Ajoute un test pour ce cas.
-4. SHADOW_RESULT_KEYS : ajoute seulement les deux nouvelles clés, sans
-   assouplir l'assertion de clés exactes.
-5. Une seule liste motif_codes par résultat, jamais partagée entre deux
-   enfants (pas de valeur par défaut mutable).
+3. SHADOW_RESULT_KEYS : ajoute seulement les deux clés, garde l'assertion
+   de clés exactes.
+4. motif_codes : une nouvelle liste par résultat, jamais partagée entre
+   deux enfants.
 Ne commite pas et ne pousse pas.
