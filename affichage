@@ -1,7 +1,4 @@
-Ne pas transmettre PARENT (écrase la matrice). Transmettre CHAIN_PARENT.
-Dans xray et remediation, première règle :
-  - if: '$REMEDIATION_CHAIN == "true" && $PARENT != $CHAIN_PARENT'
-    when: never
-Les autres jobs de la matrice ne sont pas créés ; seul le parent visé tourne.
-Valider avec CI Lint (comparaison de deux variables + variable de matrice
-dans rules:if).
+CHAIN_PARENT doit avoir exactement la valeur de $PARENT dans la matrice
+(même format que le parallel:matrix, pas le nom court résolu). Ajoute un
+test qui lit .gitlab-ci.yml et vérifie que la valeur transmise correspond
+à une entrée de la matrice.
