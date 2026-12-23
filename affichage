@@ -1,21 +1,8 @@
-Oui, dans cet ordre strict :
-1. Crée la branche feat/jira-decision depuis HEAD (feat/remediation-commit)
-   en gardant les modifications locales.
-2. COPIE scripts/tests/fixtures/remediation/diagnostics.json vers
-   scripts/tests/fixtures/remediation/diagnostics_environnement.json,
-   contenu intact.
-3. Vérifie que la copie est identique et contient msfrdvop, msfrdvopread
-   et msfrdvopwrite.
-4. Seulement ensuite : git restore
-   scripts/tests/fixtures/remediation/diagnostics.json
-5. Montre git status, puis lance toute la suite unittest : elle doit être
-   verte avant toute modification de code.
+git switch -c feat/jira-decision
+cd scripts/tests/fixtures/remediation
+cp diagnostics.json diagnostics_environnement.json
+git diff --no-index --stat diagnostics.json diagnostics_environnement.json
 
-Utilise ce nouveau chemin partout dans le plan. Ajoute au test a)
-msfrdvopwrite -> ["ENVIRONNEMENT"].
-
-Le plan doit aussi contenir : la liste de tous les motifs existants
-(fichier, ligne, texte exact, statut), les valeurs par défaut de categorie
-(null) et motif_codes ([]) même en cas d'erreur précoce, avec un test, et
-une liste motif_codes neuve pour chaque résultat.
-Ne commite pas et ne pousse pas.
+git restore diagnostics.json
+cd -
+git status --short
