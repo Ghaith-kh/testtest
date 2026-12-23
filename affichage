@@ -1,50 +1,55 @@
 <objectif>
-Donner à l'agent Diagnostic la cause racine des tests en échec : lire le
-champ "test_failures" de verification.json (par enfant : test, message,
-root_cause, excerpt) et l'utiliser comme preuve. Ajouter la catégorie
-ENVIRONNEMENT pour les échecs qu'aucun correctif de POM ne peut réparer.
+Dans renovate-pay (scripts/secupdate), ajouter à chaque result.json de la
+remédiation des codes de motif stables (motif_codes) et la catégorie du
+diagnostic, et traiter la catégorie ENVIRONNEMENT.
+Ces champs serviront plus tard à décider d'un ticket Jira. Ne code rien
+sur Jira maintenant.
 </objectif>
 
 <regles>
-Lecture
-- Domaine : record TestFailure(test, message, rootCause, excerpt) dans les
-  faits de l'enfant. Champ absent ou null → liste vide (anciens
-  verification.json toujours lisibles).
-- diagnostics.json : recopier root_cause dans "faits" par le code
-  (jamais par l'IA).
-
-Prompt
-- Nouvelle section "Échecs de tests (surefire)" après le log ; root_cause
-  et excerpt passés dans LogSanitizer (défense en profondeur) ; plafond
-  8 000 caractères au total.
-- Instructions : la cause racine des tests prime sur le résumé Maven.
-- Nouvelle catégorie ENVIRONNEMENT : propriété, placeholder ou variable
-  d'environnement manquant (ex. PlaceholderResolutionException
-  "Could not resolve placeholder"), fichier de configuration absent,
-  service externe injoignable. Pour ENVIRONNEMENT : correctif_propose
-  = null, cause_racine qui nomme la propriété et le test concernés, et
-  une piste pour l'équipe (valeur de test dans src/test/resources ou
-  @TestPropertySource), jamais de secret ni de valeur réelle.
-
-Parser
-- Une preuve est valide si elle figure dans le log masqué OU dans
-  root_cause / excerpt masqués. Les autres garde-fous ne changent pas.
-- ENVIRONNEMENT avec un correctif_propose non nul → correctif rejeté.
-- Architecture hexagonale respectée (adaptateur de lecture, domaine,
-  port IA).
+1. Créer scripts/secupdate/motifs.py : Enum MotifCode(str, Enum) avec
+   CORRECTIF_ABSENT, ENVIRONNEMENT, CORRECTIF_REJETE uniquement.
+2. Dans remediation.py, lire diagnostics[].analyse.categorie et appliquer,
+   avant le contrôle « correctif absent » existant :
+   - ENVIRONNEMENT + correctif_propose null -> REFUSE, code ENVIRONNEMENT,
+     motif « cause d'environnement, aucun correctif de POM possible »
+   - ENVIRONNEMENT + correctif_propose présent -> REFUSE, code
+     CORRECTIF_REJETE, aucun levier appliqué
+   - autre catégorie, absente ou inconnue + correctif null -> comportement
+     actuel, code CORRECTIF_ABSENT
+   - autre catégorie + correctif présent -> contrôles actuels inchangés
+3. result.json : ajouter "categorie" (chaîne ou null) et "motif_codes"
+   (liste, vide si aucun code ne s'applique encore). schema_version reste 1.
+4. Ne pas déduire un code en analysant le texte d'un motif : le code est
+   posé là où le motif est créé.
+5. Lister dans le plan tous les autres motifs existants (fichier, ligne,
+   texte), sans leur ajouter de code dans cette étape.
 </regles>
 
 <contraintes>
-- Plan et diff avant application. Ne commite pas : je relis et je commite.
-- Aucune nouvelle dépendance. Aucun secret dans les fixtures.
-- Tests unitaires : champ absent ; champ présent ; preuve trouvée
-  seulement dans l'extrait ; secret masqué dans l'extrait ; plafond
-  respecté ; ENVIRONNEMENT avec correctif → rejeté.
-- mvn -B verify vert (sans appel IA).
-- Nouveau scénario de banc "propriété manquante"
-  (PlaceholderResolutionException sur security.user), en -Dgroups=live
-  seulement.
-- Branche feat/test-failures-evidence.
+- Partir de l'existant : évolution minimale, pas de réécriture.
+- Les champs, motifs et statuts existants ne changent pas.
+- Python 3, bibliothèque standard uniquement, tests unittest dans
+  scripts/tests.
+- Fixture réelle : scripts/tests/fixtures/diagnostics_environnement.json
+  (ne pas la modifier).
+- Écrire les tests d'abord :
+  a) msfrdvopread (fixture) -> ["ENVIRONNEMENT"]
+  b) msfrdvop (fixture) -> ["CORRECTIF_ABSENT"]
+  c) ENVIRONNEMENT + correctif -> ["CORRECTIF_REJETE"], POM inchangé
+  d) catégorie inconnue ou absente, sans correctif -> ["CORRECTIF_ABSENT"],
+     sans exception
+  Pour chacun : statut == "REFUSE" et motifs non vide.
+- Aucun appel réseau, aucun secret dans le code, les tests ou les logs.
+- Travailler sur la branche feat/jira-decision.
+- Ne commite pas et ne pousse pas.
 </contraintes>
 
-<format>Plan court, puis diff.</format>
+<format>
+1. Donne d'abord le plan : fichiers touchés, fonctions concernées, liste
+   des motifs existants. Attends ma validation.
+2. Montre ensuite le diff des tests, puis celui du code. Attends ma
+   validation avant d'appliquer.
+3. Après application, lance toute la suite unittest et donne le nombre de
+   tests et le résultat.
+</format>
