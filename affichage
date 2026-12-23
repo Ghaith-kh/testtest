@@ -1,16 +1,21 @@
-La branche feat/jira-decision est créée et la vraie fixture est déposée
-dans scripts/tests/fixtures/diagnostics_environnement.json. Vérifie que
-msfrdvopread et msfrdvop y sont présents ; ne la modifie pas et n'en crée
-pas d'autre.
+Oui, dans cet ordre strict :
+1. Crée la branche feat/jira-decision depuis HEAD (feat/remediation-commit)
+   en gardant les modifications locales.
+2. COPIE scripts/tests/fixtures/remediation/diagnostics.json vers
+   scripts/tests/fixtures/remediation/diagnostics_environnement.json,
+   contenu intact.
+3. Vérifie que la copie est identique et contient msfrdvop, msfrdvopread
+   et msfrdvopwrite.
+4. Seulement ensuite : git restore
+   scripts/tests/fixtures/remediation/diagnostics.json
+5. Montre git status, puis lance toute la suite unittest : elle doit être
+   verte avant toute modification de code.
 
-Complète le plan avant validation :
-1. Liste tous les motifs existants (fichier, ligne, texte exact, statut),
-   y compris décision commit et attempts.py, sans leur ajouter de code.
-2. result_payload écrit toujours "categorie" (null par défaut) et
-   "motif_codes" ([] par défaut), même si l'erreur survient avant
-   validate_diagnostic. Ajoute un test pour ce cas.
-3. SHADOW_RESULT_KEYS : ajoute seulement les deux clés, garde l'assertion
-   de clés exactes.
-4. motif_codes : une nouvelle liste par résultat, jamais partagée entre
-   deux enfants.
+Utilise ce nouveau chemin partout dans le plan. Ajoute au test a)
+msfrdvopwrite -> ["ENVIRONNEMENT"].
+
+Le plan doit aussi contenir : la liste de tous les motifs existants
+(fichier, ligne, texte exact, statut), les valeurs par défaut de categorie
+(null) et motif_codes ([]) même en cas d'erreur précoce, avec un test, et
+une liste motif_codes neuve pour chaque résultat.
 Ne commite pas et ne pousse pas.
