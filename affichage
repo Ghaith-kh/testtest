@@ -1,55 +1,15 @@
-<objectif>
-Dans renovate-pay (scripts/secupdate), ajouter à chaque result.json de la
-remédiation des codes de motif stables (motif_codes) et la catégorie du
-diagnostic, et traiter la catégorie ENVIRONNEMENT.
-Ces champs serviront plus tard à décider d'un ticket Jira. Ne code rien
-sur Jira maintenant.
-</objectif>
-
-<regles>
-1. Créer scripts/secupdate/motifs.py : Enum MotifCode(str, Enum) avec
-   CORRECTIF_ABSENT, ENVIRONNEMENT, CORRECTIF_REJETE uniquement.
-2. Dans remediation.py, lire diagnostics[].analyse.categorie et appliquer,
-   avant le contrôle « correctif absent » existant :
-   - ENVIRONNEMENT + correctif_propose null -> REFUSE, code ENVIRONNEMENT,
-     motif « cause d'environnement, aucun correctif de POM possible »
-   - ENVIRONNEMENT + correctif_propose présent -> REFUSE, code
-     CORRECTIF_REJETE, aucun levier appliqué
-   - autre catégorie, absente ou inconnue + correctif null -> comportement
-     actuel, code CORRECTIF_ABSENT
-   - autre catégorie + correctif présent -> contrôles actuels inchangés
-3. result.json : ajouter "categorie" (chaîne ou null) et "motif_codes"
-   (liste, vide si aucun code ne s'applique encore). schema_version reste 1.
-4. Ne pas déduire un code en analysant le texte d'un motif : le code est
-   posé là où le motif est créé.
-5. Lister dans le plan tous les autres motifs existants (fichier, ligne,
-   texte), sans leur ajouter de code dans cette étape.
-</regles>
-
-<contraintes>
-- Partir de l'existant : évolution minimale, pas de réécriture.
-- Les champs, motifs et statuts existants ne changent pas.
-- Python 3, bibliothèque standard uniquement, tests unittest dans
-  scripts/tests.
-- Fixture réelle : scripts/tests/fixtures/diagnostics_environnement.json
-  (ne pas la modifier).
-- Écrire les tests d'abord :
-  a) msfrdvopread (fixture) -> ["ENVIRONNEMENT"]
-  b) msfrdvop (fixture) -> ["CORRECTIF_ABSENT"]
-  c) ENVIRONNEMENT + correctif -> ["CORRECTIF_REJETE"], POM inchangé
-  d) catégorie inconnue ou absente, sans correctif -> ["CORRECTIF_ABSENT"],
-     sans exception
-  Pour chacun : statut == "REFUSE" et motifs non vide.
-- Aucun appel réseau, aucun secret dans le code, les tests ou les logs.
-- Travailler sur la branche feat/jira-decision.
-- Ne commite pas et ne pousse pas.
-</contraintes>
-
-<format>
-1. Donne d'abord le plan : fichiers touchés, fonctions concernées, liste
-   des motifs existants. Attends ma validation.
-2. Montre ensuite le diff des tests, puis celui du code. Attends ma
-   validation avant d'appliquer.
-3. Après application, lance toute la suite unittest et donne le nombre de
-   tests et le résultat.
-</format>
+Plan validé sur le principe, à compléter avant approbation :
+1. La fixture diagnostics_environnement.json est maintenant fournie.
+   Vérifie que msfrdvopread et msfrdvop y sont présents. Ne la modifie pas
+   et n'en crée pas une autre.
+2. Ajoute au plan la liste de tous les motifs existants (fichier, ligne,
+   texte exact, statut associé), y compris ceux de la décision commit et
+   de attempts.py. Ne leur ajoute pas de code dans cette étape.
+3. result_payload doit toujours écrire "categorie" (null par défaut) et
+   "motif_codes" ([] par défaut), même si l'erreur survient avant
+   validate_diagnostic. Ajoute un test pour ce cas.
+4. SHADOW_RESULT_KEYS : ajoute seulement les deux nouvelles clés, sans
+   assouplir l'assertion de clés exactes.
+5. Une seule liste motif_codes par résultat, jamais partagée entre deux
+   enfants (pas de valeur par défaut mutable).
+Ne commite pas et ne pousse pas.
